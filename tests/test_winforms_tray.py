@@ -45,7 +45,12 @@ from wiz_console.adapters.tray.tray_view import (
     WINDOW_TOGGLE_ACTION,
     resolve_entry_action,
 )
-from wiz_console.adapters.tray.winforms_host import create_host_form
+from wiz_console.adapters.tray.winforms_host import (
+    create_host_form,
+    create_message_context,
+    dispose_context,
+    run_message_loop,
+)
 from wiz_console.adapters.tray.winforms_tray import (
     DARK_PALETTE,
     DEFAULT_PALETTE,
@@ -1011,3 +1016,48 @@ def test_window_icon_degrades_without_a_file_window_or_win32(tmp_path: Any) -> N
     assert apply_window_icon(object(), missing, platform="win32", user32=user32) is False
     assert user32.loaded == []
     assert user32.messages == []
+
+
+def test_tray_message_loop_uses_application_context_to_avoid_open_forms_race() -> None:
+    """Tray uses ApplicationContext so ExitThread() never mutates Application.OpenForms."""
+    calls: list[tuple[str, Any]] = []
+
+    class _FakeContext:
+        def ExitThread(self) -> None:
+            calls.append(("context.ExitThread", None))
+
+        def Dispose(self) -> None:
+            calls.append(("context.Dispose", None))
+
+    class _FakeForm:
+        def Close(self) -> None:
+            calls.append(("form.Close", None))
+
+        def Dispose(self) -> None:
+            calls.append(("form.Dispose", None))
+
+    ctx = _FakeContext()
+    api = types.SimpleNamespace(
+        forms=types.SimpleNamespace(
+            ApplicationContext=lambda: ctx,
+            Application=types.SimpleNamespace(
+                Run=lambda target: calls.append(("Application.Run", target))
+            ),
+        )
+    )
+
+    resolved_ctx = create_message_context(api)  # type: ignore[arg-type]
+    assert resolved_ctx is ctx
+    form = _FakeForm()
+    run_message_loop(api, form, context=resolved_ctx)  # type: ignore[arg-type]
+    assert ("Application.Run", ctx) in calls
+
+    view = WinFormsTrayView(lambda _a, _p=None: None, api=api)  # type: ignore[arg-type]
+    view._form = form
+    view._context = resolved_ctx
+    view._close_native(form)
+    assert ("context.ExitThread", None) in calls
+    assert ("form.Close", None) not in calls
+
+    dispose_context(api, resolved_ctx)  # type: ignore[arg-type]
+    assert ("context.Dispose", None) in calls

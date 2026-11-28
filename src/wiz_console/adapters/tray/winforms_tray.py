@@ -28,7 +28,9 @@ from wiz_console.adapters.tray.winforms_host import (
     _WinFormsApi,
     clr_errors,
     create_host_form,
+    create_message_context,
     create_view,
+    dispose_context,
     dispose_host,
     invoke_on_ui_thread,
     run_message_loop,
@@ -134,6 +136,7 @@ class WinFormsTrayView:
         self._form: Any = None
         self._notify: Any = None
         self._menu: Any = None
+        self._context: Any = None
         self._desired: State = ([], "", (0, 0, 0), "")
         self._applied: StateSignature | None = None
         self._applied_menu: MenuSignature | None = None
@@ -146,9 +149,11 @@ class WinFormsTrayView:
         _co_initialize_apartment()
         try:
             form = create_host_form(api)
+            context = create_message_context(api)
             notify = create_notify_icon(api, on_click=self._on_mouse_click)
             with self._lock:
                 self._form = form
+                self._context = context
                 self._notify = notify
                 state = self._desired
                 stopped = self._stopped
@@ -156,7 +161,7 @@ class WinFormsTrayView:
                 return
             # El primer estado se aplica en el propio hilo de la vista, antes del bombeo.
             self._apply_native(state)
-            run_message_loop(api, form)
+            run_message_loop(api, form, context=context)
         # FRONTERA (bucle de la bandeja): este es el unico punto que corre dentro del
         # despacho nativo de WinForms y el hilo STA. Una excepcion que escape de aca no
         # rompe solo una fila del menu: retira el icono, y con la ventana oculta el usuario
@@ -168,7 +173,7 @@ class WinFormsTrayView:
             self._dispose_native()
 
     def stop(self) -> None:
-        """Oculta el icono y cierra la ventana para que `run` retorne."""
+        """Oculta el icono y cierra el contexto/ventana para que `run` retorne."""
         with self._lock:
             if self._stopped:
                 return
@@ -178,11 +183,16 @@ class WinFormsTrayView:
             self._marshal(form, lambda: self._close_native(form))
 
     def _close_native(self, form: Any) -> None:
-        """Oculta el icono y cierra la ventana en el hilo de la vista."""
+        """Oculta el icono y termina el bombeo de la bandeja en el hilo de la vista."""
         with self._lock:
             notify = self._notify
+            context = self._context
         if notify is not None:
             notify.Visible = False
+        exit_thread = getattr(context, "ExitThread", None) if context is not None else None
+        if callable(exit_thread):
+            exit_thread()
+            return
         form.Close()
 
     def apply(
@@ -330,13 +340,14 @@ class WinFormsTrayView:
         invoke_on_ui_thread(self._api, form, action)
 
     def _dispose_native(self) -> None:
-        """Libera icono, menu, `HICON` y la ventana en el hilo de la vista."""
+        """Libera icono, menu, `HICON`, ventana y contexto en el hilo de la vista."""
         with self._lock:
-            form, notify, menu = self._form, self._notify, self._menu
-            self._form = self._notify = self._menu = None
+            form, notify, menu, context = self._form, self._notify, self._menu, self._context
+            self._form = self._notify = self._menu = self._context = None
             self._applied_menu = None
         dispose_notify(notify, self._api)
         if menu is not None:
             _dispose_menu(menu, self._api)
         self._icons.dispose()
         dispose_host(self._api, form)
+        dispose_context(self._api, context)
