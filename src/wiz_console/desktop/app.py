@@ -524,16 +524,12 @@ class DesktopApplication:
             _LOGGER.debug("Skipped UI notification (%s).", context, exc_info=True)
 
     def quit_app(self) -> None:
-        """Autoriza el cierre definitivo y destruye la ventana nativa.
-
-        La bandeja y el bucle del puente no se liberan aca: `quit_app` corre en el hilo
-        de acciones de la bandeja, y detener el icono desde ese hilo mientras pystray
-        reaplica el menu deja el proceso a medio cerrar. Al destruir la ventana,
-        `webview.start()` retorna y `cleanup()` libera todo en el orden correcto.
-        """
+        """Autoriza el cierre definitivo, detiene la bandeja y destruye la ventana nativa."""
         with self._menu_sync_cond:
             self._is_quitting = True
             self._menu_sync_cond.notify_all()
+        if self._tray is not None:
+            self._run_cleanup_step("system tray", self._tray.stop)
         if self._window is not None:
             try:
                 self._window.destroy()
@@ -582,10 +578,10 @@ class DesktopApplication:
         with self._menu_sync_cond:
             self._is_quitting = True
             self._menu_sync_cond.notify_all()
-        self._release_window_icons()
+        self._run_cleanup_step("window icons", self._release_window_icons)
         if self._tray is not None:
-            self._tray.stop()
-        self._bridge.shutdown()
+            self._run_cleanup_step("system tray", self._tray.stop)
+        self._run_cleanup_step("webview bridge", self._bridge.shutdown)
 
     def current_menu_spec(self) -> list[AppMenu]:
         """Construye el modelo de menu nativo a partir del estado actual del puente."""

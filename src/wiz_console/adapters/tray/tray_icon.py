@@ -143,6 +143,8 @@ class TrayController:
         self._refresh_pending = False
         self._starting = False
         self._stopped = threading.Event()
+        self._icon_thread: threading.Thread | None = None
+        self._refresh_thread: threading.Thread | None = None
         self._spec: list[TrayMenuEntry] = build_tray_menu_spec(
             is_on=False,
             brightness=100,
@@ -226,20 +228,38 @@ class TrayController:
         # recibio nada (la vista descarta un estado identico al vigente).
         self.refresh()
         self._push_state()
-        threading.Thread(target=view.run, name=ICON_THREAD_NAME, daemon=True).start()
-        threading.Thread(target=self._refresh_worker, name=REFRESH_THREAD_NAME, daemon=True).start()
+        icon_thread = threading.Thread(target=view.run, name=ICON_THREAD_NAME, daemon=True)
+        refresh_thread = threading.Thread(
+            target=self._refresh_worker, name=REFRESH_THREAD_NAME, daemon=True
+        )
+        with self._refresh_cond:
+            self._icon_thread = icon_thread
+            self._refresh_thread = refresh_thread
+        icon_thread.start()
+        refresh_thread.start()
 
     def stop(self) -> None:
-        """Retira el icono de la bandeja; seguro de invocar varias veces y desde cualquier hilo."""
+        """Retira el icono de la bandeja y espera el fin de sus hilos; seguro e idempotente."""
         with self._refresh_cond:
-            if self._stopped.is_set():
-                return
             self._stopped.set()
             self._refresh_cond.notify_all()
             view = self._view
-        if view is None:
+            refresh_thread = self._refresh_thread
+            icon_thread = self._icon_thread
+            already_stopped = view is None and refresh_thread is None and icon_thread is None
+        if already_stopped:
             return
-        self._call_view(view.stop, "Failed to stop the tray view.")
+        if view is not None:
+            self._call_view(view.stop, "Failed to stop the tray view.")
+        current = threading.current_thread()
+        for thread, timeout in ((refresh_thread, 1.0), (icon_thread, 1.5)):
+            if thread is not None and thread.is_alive() and current is not thread:
+                thread.join(timeout=timeout)
+        with self._refresh_cond:
+            if refresh_thread is not None and not refresh_thread.is_alive():
+                self._refresh_thread = None
+            if icon_thread is not None and not icon_thread.is_alive():
+                self._icon_thread = None
 
     def _call_view(self, call: Callable[[], None], failure: str) -> None:
         """Ejecuta una llamada a la vista nativa sin propagar su excepcion al controlador.
@@ -287,7 +307,10 @@ class TrayController:
         # y lee un estado que otro hilo muta: se registra la traza y se conserva el estado
         # anterior, que el sondeo vuelve a intentar en el proximo ciclo.
         except Exception:
-            _LOGGER.exception("Failed to read lighting state for the tray.")
+            if self._stopped.is_set():
+                _LOGGER.debug("Tray refresh aborted during shutdown.", exc_info=True)
+            else:
+                _LOGGER.exception("Failed to read lighting state for the tray.")
             return
         is_on = bool(snapshot.get("is_on"))
         brightness = int(snapshot.get("brightness") or 100)

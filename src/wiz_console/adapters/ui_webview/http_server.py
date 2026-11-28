@@ -9,6 +9,7 @@ cache heuristica sobre `127.0.0.1:42001` y sigue sirviendo versiones viejas de
 
 from __future__ import annotations
 
+import logging
 import os
 import secrets
 import socket
@@ -16,6 +17,8 @@ import threading
 from typing import Any
 
 from webview import http as webview_http
+
+_LOGGER = logging.getLogger(__name__)
 
 LOOPBACK_HOST = "127.0.0.1"
 HTTP_SERVER_THREAD_NAME = "WizConsoleHttpServer"
@@ -72,6 +75,30 @@ def _get_loopback_port() -> int:
         return int(sock.getsockname()[1])
 
 
+def _is_loopback_port_available(port: int) -> bool:
+    """Check exclusively whether a preferred loopback TCP port is currently free."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        try:
+            sock.bind((LOOPBACK_HOST, port))
+        except OSError:
+            return False
+    return True
+
+
+def _select_loopback_port(preferred_port: int | None) -> int:
+    """Return `preferred_port` when free, or fall back to an ephemeral loopback port."""
+    if preferred_port is not None and 1 <= preferred_port <= 65535:
+        if _is_loopback_port_available(preferred_port):
+            return preferred_port
+        _LOGGER.warning(
+            "Preferred loopback UI port %s is already in use; falling back to an ephemeral port.",
+            preferred_port,
+        )
+    return _get_loopback_port()
+
+
 class NoCacheBottleServer(webview_http.BottleServer):
     """Variante endurecida de `BottleServer` solo-loopback y sin cache."""
 
@@ -92,7 +119,7 @@ class NoCacheBottleServer(webview_http.BottleServer):
         apps = [u for u in urls if webview_http.is_app(u)]
         server = cls()
         bottle = webview_http.bottle
-        server.port = http_port or _get_loopback_port()
+        server.port = _select_loopback_port(http_port)
         protocol = "https" if keyfile and certfile else "http"
         expected_host = f"{LOOPBACK_HOST}:{server.port}"
         expected_origin = f"{protocol}://{expected_host}"

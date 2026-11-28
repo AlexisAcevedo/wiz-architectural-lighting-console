@@ -188,9 +188,29 @@ def _keep_out_of_switcher(form: Any, *, user32: Any, platform: str) -> None:
         _LOGGER.debug("The tray host window could not be excluded from alt+tab.")
 
 
-def run_message_loop(api: _WinFormsApi, form: Any) -> None:
+def create_message_context(api: _WinFormsApi) -> Any | None:
+    """Crea un `ApplicationContext` dedicado para aislar el hilo de bandeja de `OpenForms`."""
+    ctx_ctor = getattr(api.forms, "ApplicationContext", None)
+    if not callable(ctx_ctor):
+        return None
+    return ctx_ctor()
+
+
+def run_message_loop(api: _WinFormsApi, form: Any, *, context: Any | None = None) -> None:
     """Bloquea el hilo de la vista en el bombeo de mensajes de WinForms."""
+    if context is not None:
+        # Ejecutar el context (sin mostrar el form) evita que el form oculto entre a
+        # `Application.OpenForms` y choque cuando PyWebView llama a `Application.Exit()`.
+        api.forms.Application.Run(context)
+        return
     api.forms.Application.Run(form)
+
+
+def dispose_context(api: _WinFormsApi, context: Any) -> None:
+    """Descarta el `ApplicationContext` del hilo de bandeja si soporta `Dispose`."""
+    if context is None or not callable(getattr(context, "Dispose", None)):
+        return
+    release_native(context.Dispose, api, what="Tray context disposal")
 
 
 def invoke_on_ui_thread(api: _WinFormsApi, form: Any, action: Callable[[], None]) -> None:

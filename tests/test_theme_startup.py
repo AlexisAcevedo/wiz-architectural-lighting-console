@@ -449,3 +449,38 @@ def test_hide_to_tray_notice_shows_once_and_persists_across_restarts(
         assert len(notifications) == 1
     finally:
         reloaded_bridge.shutdown()
+
+
+def test_no_cache_bottle_server_falls_back_when_preferred_port_is_occupied() -> None:
+    """An occupied loopback port (even with SO_REUSEADDR) triggers ephemeral fallback."""
+    import socket
+
+    ui_dir = resolve_ui_directory()
+    initial_url = _build_initial_ui_url(
+        ui_dir / "index.html",
+        "architectural-stone",
+        cache_bust="occupied",
+    )
+    blocker = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    blocker.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    blocker.bind(("127.0.0.1", 0))
+    blocker.listen(1)
+    occupied_port = int(blocker.getsockname()[1])
+    try:
+        addr, _common_path, srv = NoCacheBottleServer.start_server(
+            [initial_url],
+            http_port=occupied_port,
+        )
+        assert srv.port != occupied_port
+        assert addr == f"http://127.0.0.1:{srv.port}/"
+
+        conn = http.client.HTTPConnection("127.0.0.1", srv.port, timeout=3)
+        try:
+            conn.request("GET", "/index.html?v=occupied")
+            resp = conn.getresponse()
+            resp.read()
+            assert resp.status == 200
+        finally:
+            conn.close()
+    finally:
+        blocker.close()

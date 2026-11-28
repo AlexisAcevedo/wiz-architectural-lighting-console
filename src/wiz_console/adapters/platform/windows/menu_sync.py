@@ -14,7 +14,6 @@ import logging
 import sys
 from typing import TYPE_CHECKING, Any
 
-from wiz_console.adapters.tray.winforms_host import _load_winforms, _WinFormsApi
 from wiz_console.adapters.tray.winforms_menu import apply_menu_chrome
 from wiz_console.adapters.tray.winforms_paint import (
     TrayPalette,
@@ -26,6 +25,7 @@ from wiz_console.adapters.tray.winforms_paint import (
 )
 
 if TYPE_CHECKING:
+    from wiz_console.adapters.tray.winforms_host import _WinFormsApi
     from wiz_console.adapters.ui_webview.app_menu import AppMenu
 
 _LOGGER = logging.getLogger(__name__)
@@ -114,7 +114,12 @@ def _apply_menu_strip_theme(
     api: _WinFormsApi | None = None,
 ) -> bool:
     """Apply the active light/dark TrayPalette onto an existing WinForms `MenuStrip`."""
-    resolved = api or _load_winforms()
+    if api is None:
+        from wiz_console.adapters.tray.winforms_host import _load_winforms
+
+        resolved = _load_winforms()
+    else:
+        resolved = api
     if resolved is None or strip is None:
         return False
 

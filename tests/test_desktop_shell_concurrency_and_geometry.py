@@ -748,3 +748,48 @@ def test_desktop_application_cleanup_isolates_icon_release_errors(
 
     app.cleanup()
     assert calls == ["guard", "hotkeys", "tray", "bridge"]
+
+
+def test_quit_app_stops_tray_before_window_destroy_and_on_closed_isolates_errors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """quit_app stops the tray before window.destroy; on_closed isolates cleanup errors."""
+    order: list[str] = []
+    bridge = SimpleNamespace(
+        shutdown=lambda: order.append("bridge"),
+        get_tray_snapshot=lambda: {"language": "en", "theme": "architectural-stone"},
+        get_autostart=lambda: {"enabled": False},
+    )
+    service = SimpleNamespace(get_language=lambda: "en", get_theme=lambda: "architectural-stone")
+
+    class _OrderedWindow(_FakeWindow):
+        def destroy(self) -> None:
+            order.append("window.destroy")
+            super().destroy()
+
+    app = DesktopApplication(
+        service=service,  # type: ignore[arg-type]
+        bridge=bridge,  # type: ignore[arg-type]
+        index_path=tmp_path / "index.html",
+        icon_path=tmp_path / "app.ico",
+        ui_dir=tmp_path,
+    )
+    app._window = _OrderedWindow()
+    app._tray = SimpleNamespace(stop=lambda: order.append("tray.stop"))  # type: ignore[assignment]
+
+    app.quit_app()
+    assert order == ["tray.stop", "window.destroy"]
+
+    # on_closed must continue through bridge.shutdown even if icons and tray raise.
+    closed_calls: list[str] = []
+    monkeypatch.setattr(
+        desktop_app.window_chrome,
+        "release_window_icons",
+        lambda _win: (_ for _ in ()).throw(RuntimeError("icon boom")),
+    )
+    app._tray = SimpleNamespace(stop=lambda: (_ for _ in ()).throw(RuntimeError("tray boom")))  # type: ignore[assignment]
+    app._bridge = SimpleNamespace(shutdown=lambda: closed_calls.append("bridge"))  # type: ignore[assignment]
+
+    app.on_closed()
+    assert app.is_quitting is True
+    assert closed_calls == ["bridge"]
