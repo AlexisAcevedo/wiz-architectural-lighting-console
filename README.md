@@ -25,12 +25,12 @@ Desktop control center for Philips WiZ smart lighting systems over local area ne
    - Real-time power toggle, dimming curve adjustment (10% to 100%), and status polling.
    - Correlated Color Temperature (CCT) tuning from 2,200K (Warm Incandescent) to 6,500K (Cool Daylight).
    - RGB color selection with live palette preview and hexadecimal input.
-   - Fixture removal protected by a 5-second **Undo** toast, plus automatic MAC-based reconciliation on discovery so DHCP IP changes preserve custom fixture names and target selection.
+   - Fixture removal protected by a 5-second **Undo** toast, bounded UDP retries for transient packet drops, and automatic startup/discovery MAC reconciliation (`refresh_and_reconcile()`) so DHCP IP changes preserve aliases, selection, rooms, custom scenes, and streaming/automation IP maps.
 
-2. Firmware Scene Catalog, Zones & Custom Presets:
-   - Full catalog of all 36 native WiZ firmware scenes with dynamic speed regulation (10% to 200%).
-   - User-defined **Zones** (`zones.json`) grouping multiple fixtures for one-click selection and automatic DHCP/removal reconciliation.
-   - User-defined custom presets saved to local storage — supporting optional heterogeneous per-bulb states (`bulb_states`) across color, CCT, firmware scenes, and power — with one-click recall, editing, and deletion protected by a 5-second **Undo** toast in top-layer (`popover="manual"`).
+2. Firmware Scene Catalog, Rooms & Custom Presets:
+   - Full catalog of all 36 native WiZ firmware scenes (localized in Spanish in the UI via `window.I18N.sceneNames` while keeping canonical English names in `ui/scenes.json`) with dynamic speed regulation (10% to 200%).
+   - User-defined **Rooms** (`zones.json`) with direct per-bulb assignment (`assign_bulb_zones` / `#bulb-rooms-dialog`), a first-class main-stage room bar (`#stage-rooms-bar`), quick per-bulb controls (`#stage-bulb-strip`), honest `Mixed` multi-bulb telemetry, and automatic DHCP/removal reconciliation.
+   - User-defined custom presets saved to local storage — supporting optional heterogeneous per-bulb states (`bulb_states`) across color, CCT, firmware scenes, and power — with one-click recall, editing, and deletion protected by a 5-second **Undo** toast anchored bottom-center in top-layer (`popover="manual"`).
 
 3. Ambient Screen Sync (Ambilight):
    - Real-time display screen sampling using pure-Python Win32 GDI screen capture (`mss`).
@@ -57,7 +57,7 @@ Desktop control center for Philips WiZ smart lighting systems over local area ne
 8. Windows Session Lock & Sleep Triggers:
    - Opt-in Win32 session/power monitor (`WindowsSessionMonitor`) to turn lights off when locking or sleeping and restore prior color/Kelvin/scene state on unlock or resume.
 9. Foreground Process Profiles & Local On-Air Indicator (`v0.7.0`):
-   - Opt-in Win32 foreground executable rules (`ContextRule`) and local Windows ConsentStore microphone/camera On-Air override (`OnAirConfig`), automatically restoring prior lighting when leaving a call or tracked application.
+   - Opt-in Win32 foreground executable rules (`ContextRule`, configured with a localized scene dropdown `#context-rule-scene`) and local Windows ConsentStore microphone/camera On-Air override (`OnAirConfig`), automatically restoring prior lighting when leaving a call or tracked application.
 10. Configurable Crossfade Transitions (`TransitionEngine`):
    - Smooth ease-in-out RGB and Kelvin crossfade interpolation (`0.0s` instant default or `0.5s–5.0s`) with per-bulb preemption and instant stream override.
 11. Bulb Capability Inference & Wi-Fi/Firmware Diagnostics:
@@ -67,11 +67,11 @@ Desktop control center for Philips WiZ smart lighting systems over local area ne
 13. Multi-Vendor LAN Foundation (WiZ + Govee LAN, `v0.8.0`):
    - Vendor-agnostic `Bulb.protocol` routing via `CompositeLightController` (`adapters/registry.py`) and `GoveeLanController` (`adapters/govee/lan_controller.py`, UDP 4003), preserving single-console control across mixed WiZ and Govee LAN fixtures.
 
-7. Bilingual & Multi-Theme Desktop Console:
+14. Bilingual & Multi-Theme Desktop Console:
    - Native bilingual interface in English (`en`) and Spanish (`es`) with dynamic instant switching across UI, localized native window title, System Tray, and window menu bar, plus zero-flash startup for both theme and language (`#theme=<theme>&lang=<lang>`).
-   - Runtime theme switching between **Architectural Stone** (default Light theme inspired by Braun/Lutron hardware keypads) and **Atmospheric Dark** (frosted glass and dynamic `oklab` photometric halo), persisted in `settings.json` with automatic Windows DWM titlebar and WinForms `MenuStrip` palette synchronization.
+   - Runtime theme switching between **Architectural Stone** (default Light theme inspired by Braun/Lutron hardware keypads) and **Atmospheric Dark** (frosted glass and dynamic `oklab` photometric halo), persisted in `settings.json` with automatic Windows DWM titlebar and WinForms `MenuStrip` palette synchronization, plus unified customizable `<select>` pickers (`appearance: base-select` + `::picker(select)` with `appearance: none` fallback) and `620x760`-friendly stacked Ambilight/Music layouts.
 
-8. Windows Desktop Integration:
+15. Windows Desktop Integration:
    - Compact widget geometry (opens at `620x760`, then resizes to the content of the active section) and custom light-bulb icon for the window, taskbar, tray and executable. The app also carries its own taskbar identity (`AppUserModelID`), so the button shows that icon and pins as an application instead of as the Python interpreter, even when it runs from source.
    - Theme-aware native menu bar: **File** (Show/Hide window, Start with Windows, Exit) and **Help** (Keyboard shortcuts, About), painted to match Light/Dark mode. About reports the localized display name, the version, the licence (MIT), the author and the repository.
    - Accessible keyboard ergonomics: `Space` for power, `Alt+Up/Down` for brightness (leaving bare arrow keys free for scrolling), `1`–`6` and `Home`/`End` across mode tabs, and `?` shortcuts help from the top bar.
@@ -176,19 +176,27 @@ Detailed technical breakdown, concurrency models, and thread lifecycle documenta
 │       ├── desktop/             # Desktop shell lifecycle & window orchestration
 │       │   └── app.py           # DesktopApplication, menu sync & window events
 │       ├── domain/              # Pure domain logic and entities
-│       │   ├── models.py        # Bulb and LightState entities
+│       │   ├── automation.py    # Circadian, Wake-Up, session & context rule models
+│       │   ├── models.py        # Bulb, LightState, Zone & capabilities entities
+│       │   ├── music_colors.py  # Pure per-band and custom music palette mapping
 │       │   ├── scenes.py        # Built-in WiZ catalog and custom scene models
 │       │   └── value_objects.py # Color, Brightness, Kelvin, endpoint & mode validation
 │       ├── ports/               # Driven & service contracts (typing.Protocol)
 │       │   ├── light_control.py # LightControlServicePort desktop contract
 │       │   ├── repositories.py  # Controller, Repository, and Sampler protocols
-│       │   └── autostart.py     # AutostartManager protocol
+│       │   ├── autostart.py     # AutostartManager protocol
+│       │   ├── hotkeys.py       # GlobalHotkeyManager protocol
+│       │   ├── session_monitor.py # Windows session/power trigger contract
+│       │   └── context_monitor.py # Foreground process & mic/camera contract
 │       ├── application/         # Use cases, focused services, and streaming managers
 │       │   ├── service.py       # Facade orchestrating application workflows
 │       │   ├── service_context.py # Shared state, repositories, and resource teardown
 │       │   ├── bulb_control_service.py    # Power, color, CCT, and brightness commands
-│       │   ├── bulb_inventory_service.py  # Discovery, probing, and alias management
+│       │   ├── bulb_inventory_service.py  # Discovery, DHCP reconcile, and alias management
+│       │   ├── zone_service.py            # Room CRUD, selection, and per-bulb assignment
 │       │   ├── scene_service.py           # Native and custom scene execution
+│       │   ├── automation_service.py      # Circadian, wake-up, session & context rules
+│       │   ├── transition_engine.py       # Configurable ease-in-out crossfade engine
 │       │   ├── timer_service.py           # Sleep timer coordination
 │       │   ├── ambilight_service.py       # Screen-sync configuration & lifecycle
 │       │   ├── music_service.py           # Music-sync configuration & lifecycle
@@ -198,16 +206,19 @@ Detailed technical breakdown, concurrency models, and thread lifecycle documenta
 │       │   ├── ambilight_stream.py # Screen sampling stream manager
 │       │   └── music_stream.py  # WASAPI audio reactive stream manager
 │       └── adapters/            # Infrastructure implementations
+│           ├── registry.py      # CompositeLightController multi-vendor router
+│           ├── api/             # Opt-in loopback LocalHttpApiServer
+│           ├── govee/           # Govee LAN UDP 4003 controller
 │           ├── wiz/             # pywizlight UDP socket controller
 │           ├── storage/         # %LOCALAPPDATA% atomic JSON file repositories
 │           ├── ambilight/       # MSS screen sampler
 │           ├── audio/           # WASAPI loopback audio sampler & FFT analysis
 │           ├── platform/windows/# Win32 DWM chrome, multi-monitor geometry & menu helpers
 │           ├── tray/            # Tray controller, WinForms/Pystray views and bulb icon renderer
-│           ├── system/          # Windows autostart (registry) and single-instance guard
+│           ├── system/          # Autostart, single-instance, hotkeys, session & context
 │           └── ui_webview/      # Hardened HTTP server, exposed IPC bridge and native menu
 ├── tests/                       # Offline unit, integration, security, and workflow tests
-│   ├── simulators/              # In-memory WiZ UDP server simulator (`FakeWizBulbServer`)
+│   ├── simulators/              # In-memory WiZ/Govee UDP server simulators
 │   ├── js/                      # Frontend unit, DOM a11y, and CSS perf tests (`node --test`)
 │   └── waits.py                 # Bounded condition waits shared by the suite
 └── ui/                          # Web frontend served over loopback HTTP inside WebView2
@@ -215,11 +226,12 @@ Detailed technical breakdown, concurrency models, and thread lifecycle documenta
     ├── themes.css               # 3-tier design tokens & theme overrides
     ├── styles.css               # Tokenized compact controller layout & components
     ├── scenes.json              # Built-in WiZ scene catalog synced with backend domain
-    ├── i18n.js                  # English / Spanish localization dictionaries
+    ├── i18n.js                  # EN/ES dictionaries plus localized 36-scene `sceneNames`
     └── js/                      # Modular ES frontend (`app.js`, `bridge-client.js`,
                                  # `store.js`, `scenes.js`, `stage-controls.js`,
                                  # `fixtures.js`, `ambilight.js`, `music.js`,
-                                 # `shortcuts.js`, `toasts.js`, `theme-boot.js`)
+                                 # `automation.js`, `shortcuts.js`, `toasts.js`,
+                                 # `theme-boot.js`)
 ```
 
 ---
@@ -348,9 +360,9 @@ The frontend modules under `ui/js` are tested separately with Node's built-in te
 npm test
 ```
 
-This runs the `tests/js/` suites covering the frontend ES modules (`bridge-client`, `app`, `ambilight`, `music`, `fixtures`, `stage-controls`, `toasts`, `store`, `scenes`, `theme-boot`) plus regression suites for layout/toasts, UX validation/Undo, WCAG AA accessibility, i18n key parity, and zero-flash boot (`stage1-layout-toasts` through `stage5-native-boot`) under a **60 % line-coverage floor** enforced by `--test-coverage-lines`. The `js tests` job of `.github/workflows/ci.yml` runs the same command on every push and pull request.
+This runs the `tests/js/` suites covering the frontend ES modules (`store`, `scenes`, `bridge-client`, `app`, `ambilight`, `music`, `automation`, `fixtures`, `stage-controls`, `toasts`) plus regression suites for layout/toasts, UX validation/Undo, WCAG AA accessibility, i18n key parity, and zero-flash boot (`stage1-layout-toasts` through `stage5-native-boot`) under a **60 % line-coverage floor** enforced by `--test-coverage-lines`. The `js tests` job of `.github/workflows/ci.yml` runs the same command on every push and pull request.
 
-Static security analysis (`bandit`) and dependency vulnerability audits (`pip-audit`) run as **blocking** CI gates on every push and pull request (see `.github/workflows/ci.yml`). The bandit JSON report is published as a workflow artifact.
+Static security analysis (`bandit`) and dependency vulnerability audits (`pip-audit`) run as **blocking** CI gates on every push and pull request (see `.github/workflows/ci.yml`). Currently `pip-audit` carries a temporary documented `--ignore-vuln CVE-2026-137940` exception because Pillow `13.0.0` is the latest release on PyPI and WizConsole only uses `PIL.Image`/`ImageDraw` for local tray icons (never `ImageMath`). The bandit JSON report is published as a workflow artifact.
 
 A nightly workflow (`.github/workflows/nightly.yml`) runs the whole suite five times in a row, each pass in a fresh process, to catch flaky tests that a single green run hides. Separate processes matter: in-process repetition (`--count`) carries threads, sockets and cached state from one pass to the next, so a failure there is not reproducible under `ci.yml`. Run it locally with `for pass in 1 2 3 4 5; do pytest -x --timeout=120 || exit 1; done`.
 

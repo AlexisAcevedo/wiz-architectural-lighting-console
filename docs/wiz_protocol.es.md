@@ -216,6 +216,8 @@ Los comandos RPC tradicionales esperan la respuesta de confirmación del foco:
 
 $$\text{Petición} \longrightarrow \text{Procesamiento en Foco} \longrightarrow \text{Respuesta ACK}$$
 
+Para tolerar pérdidas transitorias en Wi-Fi de 2.4 GHz (por ejemplo, ahorro de energía en ESP8266/ESP32), `WizUdpController._send_request()` aplica reintentos acotados (`retries=2`, hasta 3 intentos) con espera lineal (`60 ms * (attempt + 1)`) ante `TimeoutError`/`OSError`, cerrando el transporte fallido antes de esperar. El barrido unicast `/24` de respaldo en `discover()` desactiva reintentos (`_probe_bulb(..., retries=0)`) para mantener ágil el sondeo de IPs sin respuesta.
+
 En un bucle interactivo de streaming, esperar el ACK de cada paquete introduce una variabilidad de latencia (*jitter*) de entre 10 ms y 30 ms. Si un paquete se retrasa en la red, todo el hilo de procesamiento se congela.
 
 `WizUdpController.stream_pilot` prescinde por completo de la espera de confirmación:
@@ -247,7 +249,7 @@ Los microcontroladores integrados en los focos WiZ (generalmente Espressif ESP82
 
 ## 5. Catálogo de Escenas Nativas del Firmware
 
-La siguiente tabla lista las 36 escenas de fábrica incluidas en el firmware de los focos WiZ, con su identificador, nombre, categoría y soporte de velocidad variable:
+La siguiente tabla lista las 36 escenas de fábrica incluidas en el firmware de los focos WiZ, con su identificador, nombre canónico en inglés (el protocolo y `ui/scenes.json` conservan estos nombres; la interfaz muestra los 36 nombres localizados al español mediante `window.I18N.sceneNames.es`), categoría y soporte de velocidad variable:
 
 | ID | Nombre | Categoría | Admite Velocidad | Descripción |
 |---|---|---|---|---|

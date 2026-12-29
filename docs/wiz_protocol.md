@@ -216,6 +216,8 @@ Standard RPC commands wait for a bulb acknowledgment response:
 
 $$\text{Request} \longrightarrow \text{Bulb Processing} \longrightarrow \text{ACK Response}$$
 
+To tolerate transient packet loss on 2.4 GHz Wi-Fi (e.g., ESP8266/ESP32 modem sleep), `WizUdpController._send_request()` performs bounded retries (`retries=2`, up to 3 attempts total) with linear backoff (`60 ms * (attempt + 1)`) on `TimeoutError`/`OSError`, closing the failed transport before sleeping. The `/24` unicast fallback sweep in `discover()` disables retries (`_probe_bulb(..., retries=0)`) so probing unresponsive hosts stays fast.
+
 In an interactive streaming loop, waiting for an ACK on every frame introduces transmission jitter (10 ms to 30 ms). If a network packet is delayed, the whole pipeline stalls.
 
 `WizUdpController.stream_pilot` bypasses ACK waiting completely:

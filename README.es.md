@@ -25,12 +25,12 @@ Centro de control de escritorio para sistemas de iluminación inteligente Philip
    - Encendido y apagado en tiempo real, ajuste de curva de atenuación (10% a 100%) y sondeo de estado.
    - Regulación de Temperatura de Color Correlacionada (CCT) desde 2.200 K (Blanco Cálido Incandescente) hasta 6.500 K (Luz Día Fría).
    - Selección de color RGB con previsualización en vivo e ingreso hexadecimal.
-   - Eliminación de luminarias protegida por un aviso **Deshacer** de 5 segundos y reconciliación automática por dirección MAC al descubrir focos, conservando alias y selección ante cambios de IP por DHCP.
+   - Eliminación de focos protegida por un aviso **Deshacer** de 5 segundos, reintentos UDP acotados frente a pérdida transitoria de paquetes y reconciliación automática por dirección MAC al iniciar y al descubrir focos (`refresh_and_reconcile()`), conservando alias, selección, habitaciones, escenas personalizadas y mapas IP de Ambilight/Música/Automatización ante cambios de IP por DHCP.
 
-2. Catálogo de Escenas Nativas, Zonas y Presets Personalizados:
-   - Catálogo completo de las 36 escenas de fábrica de WiZ con regulación dinámica de velocidad (10% a 200%).
-   - **Zonas / Habitaciones** (`zones.json`) definidas por el usuario para agrupar luminarias con selección en un clic y reconciliación automática ante cambios de IP por DHCP o bajas.
-   - Presets guardados en disco local —con captura opcional heterogénea por luminaria (`bulb_states`) combinando color, CCT, escenas nativas y encendido— con aplicación en un clic, edición y eliminación protegida por **Deshacer** de 5 segundos en capa superior (`popover="manual"`).
+2. Catálogo de Escenas Nativas, Habitaciones y Presets Personalizados:
+   - Catálogo completo de las 36 escenas de fábrica de WiZ (localizadas al español en la interfaz mediante `window.I18N.sceneNames`, manteniendo los nombres canónicos en inglés en `ui/scenes.json`) con regulación dinámica de velocidad (10% a 200%).
+   - **Habitaciones** (`zones.json`) definidas por el usuario con asignación directa por foco (`assign_bulb_zones` / `#bulb-rooms-dialog`), barra de habitaciones en la vista principal (`#stage-rooms-bar`), controles rápidos por foco (`#stage-bulb-strip`), telemetría honesta `Mixto` y reconciliación automática ante cambios de IP por DHCP o bajas.
+   - Presets guardados en disco local —con captura opcional heterogénea por foco (`bulb_states`) combinando color, CCT, escenas nativas y encendido— con aplicación en un clic, edición y eliminación protegida por **Deshacer** de 5 segundos abajo al centro en capa superior (`popover="manual"`).
 
 3. Sincronización Ambiental de Pantalla (Ambilight):
    - Muestreo en tiempo real de la pantalla utilizando captura GDI Win32 pura en Python (`mss`).
@@ -58,7 +58,7 @@ Centro de control de escritorio para sistemas de iluminación inteligente Philip
 8. Disparadores de Sesión y Suspensión en Windows:
    - Monitor Win32 opcional (`WindowsSessionMonitor`) para apagar las luminarias al bloquear o suspender el equipo y restaurar su color/Kelvin/escena anterior al desbloquear o reactivar.
 9. Perfiles por Aplicación e Indicador Local Al Aire (`v0.7.0`):
-   - Reglas opcionales por ejecutable en primer plano (`ContextRule`) e indicador local Al Aire por micrófono o cámara en `ConsentStore` (`OnAirConfig`), con restauración automática al finalizar la llamada o salir de la aplicación.
+   - Reglas opcionales por ejecutable en primer plano (`ContextRule`, configuradas con selector de escena localizado `#context-rule-scene`) e indicador local Al Aire por micrófono o cámara en `ConsentStore` (`OnAirConfig`), con restauración automática al finalizar la llamada o salir de la aplicación.
 10. Transiciones Graduales Configurables (`TransitionEngine`):
    - Interpolación suave (`ease-in-out`) para cambios de color RGB y Kelvin (`0.0s` instantáneo por defecto o `0.5s–5.0s`) con cancelación preventiva por bombilla y precedencia de flujos continuos.
 11. Detección de Capacidades y Diagnóstico Wi-Fi / Firmware:
@@ -68,11 +68,11 @@ Centro de control de escritorio para sistemas de iluminación inteligente Philip
 13. Base Multi-Fabricante LAN (WiZ + Govee LAN, `v0.8.0`):
    - Enrutamiento multi-protocolo mediante `Bulb.protocol`, `CompositeLightController` (`adapters/registry.py`) y `GoveeLanController` (`adapters/govee/lan_controller.py`, UDP 4003) para unificar luminarias WiZ y Govee en la misma consola local.
 
-7. Consola de Escritorio Bilingüe y Multitema:
+14. Consola de Escritorio Bilingüe y Multitema:
    - Interfaz bilingüe nativa en inglés (`en`) y español (`es`) con cambio instantáneo en la UI, título de ventana nativo localizado, bandeja y barra de menú, además de arranque sin destello para tema e idioma (`#theme=<theme>&lang=<lang>`).
-   - Cambio de tema en tiempo de ejecución entre **Architectural Stone** (tema claro predeterminado inspirado en botoneras de hardware Braun/Lutron) y **Atmospheric Dark** (cristal esmerilado y halo fotométrico dinámico en espacio `oklab`), persistido en `settings.json` con sincronización automática de la barra de título Windows DWM y la paleta del `MenuStrip` nativo.
+   - Cambio de tema en tiempo de ejecución entre **Architectural Stone** (tema claro predeterminado inspirado en botoneras de hardware Braun/Lutron) y **Atmospheric Dark** (cristal esmerilado y halo fotométrico dinámico en espacio `oklab`), persistido en `settings.json` con sincronización automática de la barra de título Windows DWM y la paleta del `MenuStrip` nativo, además de selectores `<select>` personalizables unificados (`appearance: base-select` + `::picker(select)` con respaldo `appearance: none`) y paneles Ambilight/Música apilados para `620x760`.
 
-8. Integración con el Escritorio de Windows:
+15. Integración con el Escritorio de Windows:
    - Geometría de widget compacta (abre en `620x760` y después se ajusta al contenido de la sección activa) e icono de bombilla propio para la ventana, la barra de tareas, la bandeja y el ejecutable. La app lleva además identidad propia en la barra de tareas (`AppUserModelID`), así que el botón muestra ese icono y se ancla como aplicación en vez de como el intérprete de Python, incluso corriendo desde el fuente.
    - Barra de menú nativa tematizada (claro/oscuro): **Archivo** (Mostrar/Ocultar ventana, Iniciar con Windows, Salir) y **Ayuda** (Atajos de teclado, Acerca de). Acerca de informa el nombre visible localizado, la versión, la licencia (MIT), el autor y el repositorio.
    - Ergonomía y atajos accesibles: `Space` para encendido, `Alt+Flecha Arriba/Abajo` para brillo (dejando las flechas simples para el desplazamiento vertical), `1`–`6` y `Inicio`/`Fin` entre pestañas de modo, y acceso de ayuda `?` en la barra superior.
@@ -177,19 +177,27 @@ Para una explicación exhaustiva de los patrones de diseño, modelo de hilos y p
 │       ├── desktop/             # Ciclo de vida del shell de escritorio y ventana
 │       │   └── app.py           # DesktopApplication, sync de menú y eventos de ventana
 │       ├── domain/              # Lógica pura del dominio y entidades
-│       │   ├── models.py        # Entidades Bulb y LightState
+│       │   ├── automation.py    # Modelos de curva circadiana, amanecer, sesión y contexto
+│       │   ├── models.py        # Entidades Bulb, LightState, Zone y capacidades
+│       │   ├── music_colors.py  # Mapeo puro por banda y paleta musical personalizada
 │       │   ├── scenes.py        # Catálogo nativo de WiZ y modelo de presets personalizados
 │       │   └── value_objects.py # Validación de Color, Brillo, Kelvin, endpoints y modos
 │       ├── ports/               # Contratos (interfaces typing.Protocol)
 │       │   ├── light_control.py # Protocolo LightControlServicePort para el escritorio
 │       │   ├── repositories.py  # Protocolos de controladores, persistencia y muestreo
-│       │   └── autostart.py     # Protocolo AutostartManager
+│       │   ├── autostart.py     # Protocolo AutostartManager
+│       │   ├── hotkeys.py       # Protocolo GlobalHotkeyManager
+│       │   ├── session_monitor.py # Contrato de disparadores de sesión/energía Windows
+│       │   └── context_monitor.py # Contrato de proceso en primer plano y mic/cámara
 │       ├── application/         # Casos de uso, servicios acotados y gestores de streaming
 │       │   ├── service.py       # Fachada principal de orquestación
 │       │   ├── service_context.py # Estado compartido, repositorios y cierre de recursos
 │       │   ├── bulb_control_service.py    # Comandos de encendido, color, CCT y brillo
-│       │   ├── bulb_inventory_service.py  # Descubrimiento, sondeo y gestión de alias
+│       │   ├── bulb_inventory_service.py  # Descubrimiento, reconciliación DHCP y alias
+│       │   ├── zone_service.py            # CRUD de habitaciones, selección y asignación
 │       │   ├── scene_service.py           # Ejecución de escenas nativas y personalizadas
+│       │   ├── automation_service.py      # Curva circadiana, amanecer, sesión y contexto
+│       │   ├── transition_engine.py       # Motor de transiciones graduales ease-in-out
 │       │   ├── timer_service.py           # Coordinación del temporizador de apagado
 │       │   ├── ambilight_service.py       # Configuración y ciclo de Ambilight
 │       │   ├── music_service.py           # Configuración y ciclo de Music Sync
@@ -199,16 +207,19 @@ Para una explicación exhaustiva de los patrones de diseño, modelo de hilos y p
 │       │   ├── ambilight_stream.py # Gestor de streaming de captura de pantalla
 │       │   └── music_stream.py  # Gestor de streaming reactivo a música por WASAPI
 │       └── adapters/            # Implementaciones de infraestructura
+│           ├── registry.py      # Enrutador multi-fabricante CompositeLightController
+│           ├── api/             # Servidor HTTP loopback opcional LocalHttpApiServer
+│           ├── govee/           # Controlador Govee LAN UDP 4003
 │           ├── wiz/             # Controlador UDP mediante pywizlight
 │           ├── storage/         # Repositorios atómicos en disco JSON (%LOCALAPPDATA%)
 │           ├── ambilight/       # Muestreador de pantalla MSS
 │           ├── audio/           # Muestreador de audio WASAPI loopback y análisis FFT
 │           ├── platform/windows/# Cromado DWM Win32, geometría multimonitor y menús
 │           ├── tray/            # Controlador de bandeja, vistas WinForms/Pystray e icono
-│           ├── system/          # Autoinicio de Windows (registro) e instancia única
+│           ├── system/          # Autoinicio, instancia única, hotkeys, sesión y contexto
 │           └── ui_webview/      # Servidor HTTP endurecido, puente IPC y menú nativo
 ├── tests/                       # Suite offline de pruebas unitarias, integración, seguridad y CI
-│   ├── simulators/              # Servidor simulador UDP de foco WiZ en memoria (`FakeWizBulbServer`)
+│   ├── simulators/              # Simuladores UDP en memoria de focos WiZ y Govee
 │   ├── js/                      # Pruebas unitarias, accesibilidad DOM y rendimiento CSS (`node --test`)
 │   └── waits.py                 # Esperas acotadas por condición compartidas por la suite
 └── ui/                          # Frontend web servido por HTTP loopback dentro de WebView2
@@ -216,11 +227,12 @@ Para una explicación exhaustiva de los patrones de diseño, modelo de hilos y p
     ├── themes.css               # Tokens de diseño de 3 niveles y temas
     ├── styles.css               # Disposición de controlador compacto y componentes tokenizados
     ├── scenes.json              # Catálogo nativo de escenas WiZ sincronizado con el dominio
-    ├── i18n.js                  # Diccionarios de localización en inglés y español
+    ├── i18n.js                  # Diccionarios EN/ES y `sceneNames` para las 36 escenas
     └── js/                      # Módulos ES del frontend (`app.js`, `bridge-client.js`,
                                  # `store.js`, `scenes.js`, `stage-controls.js`,
                                  # `fixtures.js`, `ambilight.js`, `music.js`,
-                                 # `shortcuts.js`, `toasts.js`, `theme-boot.js`)
+                                 # `automation.js`, `shortcuts.js`, `toasts.js`,
+                                 # `theme-boot.js`)
 ```
 
 ---
@@ -349,9 +361,9 @@ Los módulos del frontend bajo `ui/js` se prueban aparte con el runner integrado
 npm test
 ```
 
-Ejecuta las suites bajo `tests/js/` sobre los módulos ES del frontend (`bridge-client`, `app`, `ambilight`, `music`, `fixtures`, `stage-controls`, `toasts`, `store`, `scenes`, `theme-boot`) junto con las suites de regresión de layout/toasts, flujos UX/Undo, accesibilidad WCAG AA, paridad i18n y arranque sin destello (`stage1-layout-toasts` hasta `stage5-native-boot`) bajo un **piso de 60 % de cobertura de líneas** verificado por `--test-coverage-lines`. El job `js tests` de `.github/workflows/ci.yml` corre el mismo comando en cada push y pull request.
+Ejecuta las suites bajo `tests/js/` sobre los módulos ES del frontend (`store`, `scenes`, `bridge-client`, `app`, `ambilight`, `music`, `automation`, `fixtures`, `stage-controls`, `toasts`) junto con las suites de regresión de layout/toasts, flujos UX/Undo, accesibilidad WCAG AA, paridad i18n y arranque sin destello (`stage1-layout-toasts` hasta `stage5-native-boot`) bajo un **piso de 60 % de cobertura de líneas** verificado por `--test-coverage-lines`. El job `js tests` de `.github/workflows/ci.yml` corre el mismo comando en cada push y pull request.
 
-El análisis estático de seguridad (`bandit`) y la auditoría de vulnerabilidades en dependencias (`pip-audit`) se ejecutan como comprobaciones **bloqueantes** en el CI en cada push y pull request (ver `.github/workflows/ci.yml`). El reporte JSON de bandit se publica como artefacto del workflow.
+El análisis estático de seguridad (`bandit`) y la auditoría de vulnerabilidades en dependencias (`pip-audit`) se ejecutan como comprobaciones **bloqueantes** en el CI en cada push y pull request (ver `.github/workflows/ci.yml`). Actualmente `pip-audit` mantiene una excepción temporal documentada `--ignore-vuln CVE-2026-137940` porque Pillow `13.0.0` es la última versión publicada en PyPI y WizConsole solo usa `PIL.Image`/`ImageDraw` para iconos locales de bandeja (nunca `ImageMath`). El reporte JSON de bandit se publica como artefacto del workflow.
 
 Un workflow nocturno (`.github/workflows/nightly.yml`) corre la suite completa cinco veces seguidas, cada pasada en un proceso nuevo, para detectar tests inestables que una sola corrida en verde esconde. Que los procesos sean separados importa: la repeticion dentro del mismo proceso (`--count`) arrastra hilos, sockets y estado cacheado de una pasada a la siguiente, asi que un fallo ahi no se reproduce bajo `ci.yml`. Se puede correr localmente con `for pass in 1 2 3 4 5; do pytest -x --timeout=120 || exit 1; done`.
 
