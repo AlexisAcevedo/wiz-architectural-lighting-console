@@ -200,4 +200,18 @@ describe("behavioral Stage 5b fixes", () => {
     await new Promise((r) => setTimeout(r, 0));
     assert.deepEqual(calls[1], [0, 255, 0, null, null]);
   });
+
+  test("defines semantic accent/danger/select tokens and unified custom select styling", () => {
+    for (const token of ["--accent:", "--accent-contrast:", "--danger:", "--select-popup-bg:", "--select-option-hover:"]) {
+      const count = (THEMES_CSS.match(new RegExp(token, "g")) || []).length;
+      assert.equal(count, 2, `expected ${token} in both light and dark themes`);
+    }
+    assert.match(STYLES_CSS, /\.well-header-actions\s*\{/);
+    assert.match(STYLES_CSS, /\.compact-select\b[\s\S]*?appearance:\s*none;/);
+    assert.match(STYLES_CSS, /@supports\s*\(appearance:\s*base-select\)[\s\S]*?::picker\(select\)/);
+    assert.match(STYLES_CSS, /@supports\s*\(appearance:\s*base-select\)[\s\S]*?background-image:\s*none;/);
+    assert.match(STYLES_CSS, /@media \(forced-colors: active\)[\s\S]*?\.compact-select/);
+    assert.match(INDEX_HTML, /data-i18n="dimming\.transitionLabel"/);
+    assert.equal((I18N_JS.match(/"dimming\.transitionLabel"/g) || []).length, 2);
+  });
 });
