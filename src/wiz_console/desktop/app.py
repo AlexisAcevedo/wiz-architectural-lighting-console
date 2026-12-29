@@ -440,6 +440,7 @@ class DesktopApplication:
         _activate_window_foreground(self._window)
         if self._tray is not None:
             self._tray.request_refresh()
+        self.notify_ui()
 
     def _maybe_show_tray_hint(self) -> None:
         """Show the non-intrusive hide-to-tray notice at most once and persist the flag."""

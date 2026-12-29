@@ -66,7 +66,10 @@ def _sanitize_error(exc: BaseException) -> str:
             return exc.args[0]
         return "Requested item was not found."
     if isinstance(exc, RuntimeError):
-        if str(exc) == "Background asyncio event loop is not running.":
+        if str(exc) in (
+            "Background asyncio event loop is not running.",
+            "No target bulb responded to the power command.",
+        ):
             return str(exc)
         _LOGGER.warning("Bridge runtime error.", exc_info=True)
         return "Internal service error."

@@ -188,7 +188,9 @@ export function renderStageHeaderAndControls() {
   let modeReadout = t("stage.stateOff");
   const isAmbiActive = Boolean(appState.ambilight && appState.ambilight.active);
   const isMusicActive = Boolean(appState.musicSync && appState.musicSync.active);
-  if (isAmbiActive || isMusicActive) {
+  if (!primary.is_online && !isAmbiActive && !isMusicActive) {
+    modeReadout = t("stage.stateOfflineUnreachable");
+  } else if (isAmbiActive || isMusicActive) {
     modeReadout = t(isAmbiActive ? "stage.stateStreamingAmbi" : "stage.stateStreamingMusic");
     const streamColor = isAmbiActive ? appState.ambilight.last_color : appState.musicSync.last_color;
     if (isOn) {

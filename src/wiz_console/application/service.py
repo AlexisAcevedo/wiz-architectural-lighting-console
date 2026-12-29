@@ -235,6 +235,10 @@ class LightControlService:
         """Consulta en paralelo el estado real (getPilot) de los focos indicados."""
         return await self._inventory.refresh_states(ips)
 
+    async def refresh_and_reconcile(self, wait_time: float = 1.8) -> list[Bulb]:
+        """Refresh all saved bulbs and auto-discover to reconcile DHCP changes if offline."""
+        return await self._inventory.refresh_and_reconcile(wait_time=wait_time)
+
     async def set_power(
         self,
         is_on: bool,

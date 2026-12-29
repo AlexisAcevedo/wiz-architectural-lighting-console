@@ -148,28 +148,36 @@ class WizUdpController:
         method: str,
         params: dict[str, Any],
         timeout: float | None = None,
+        retries: int = 2,
     ) -> dict[str, Any] | None:
         """Envia un comando JSON UDP al foco y espera su respuesta de forma no bloqueante."""
         host, port = self._resolve_endpoint(ip)
         effective_timeout = timeout if timeout is not None else self._default_timeout
         payload = json.dumps({"method": method, "params": params}).encode("utf-8")
-
+        attempts = max(1, int(retries) + 1)
         loop = asyncio.get_running_loop()
-        future: asyncio.Future[dict[str, Any]] = loop.create_future()
 
-        transport: asyncio.DatagramTransport | None = None
-        try:
-            transport, _ = await loop.create_datagram_endpoint(
-                lambda: _UdpResponseProtocol(future),
-                remote_addr=(host, port),
-            )
-            transport.sendto(payload)
-            return await asyncio.wait_for(future, timeout=effective_timeout)
-        except (TimeoutError, OSError):
-            return None
-        finally:
-            if transport is not None:
-                transport.close()
+        for attempt in range(attempts):
+            future: asyncio.Future[dict[str, Any]] = loop.create_future()
+            transport: asyncio.DatagramTransport | None = None
+            try:
+                transport, _ = await loop.create_datagram_endpoint(
+                    lambda fut=future: _UdpResponseProtocol(fut),
+                    remote_addr=(host, port),
+                )
+                transport.sendto(payload)
+                return await asyncio.wait_for(future, timeout=effective_timeout)
+            except (TimeoutError, OSError):
+                if transport is not None:
+                    transport.close()
+                    transport = None
+                if attempt + 1 >= attempts:
+                    return None
+                await asyncio.sleep(0.06 * (attempt + 1))
+            finally:
+                if transport is not None:
+                    transport.close()
+        return None
 
     async def discover(self, wait_time: float = 2.5) -> list[Bulb]:
         """Descubre focos WiZ combinando broadcast UDP y barrido unicast de respaldo."""
@@ -196,15 +204,19 @@ class WizUdpController:
                     broadcast_space=target_broadcast,
                     wait_time=wait_time,
                 )
-                for item in discovered:
-                    try:
-                        probed = await self.probe_bulb(item.ip, timeout=0.6)
-                    except (OSError, ValueError):
+                probe_results = await asyncio.gather(
+                    *(self.probe_bulb(item.ip, timeout=0.6) for item in discovered),
+                    return_exceptions=True,
+                )
+                for item, probed in zip(discovered, probe_results, strict=True):
+                    if isinstance(probed, (OSError, ValueError)):
                         _LOGGER.debug(
-                            "Ignoring invalid discovery candidate %r.", item.ip, exc_info=True
+                            "Ignoring invalid discovery candidate %r.",
+                            item.ip,
+                            exc_info=probed,
                         )
                         continue
-                    if probed is not None:
+                    if isinstance(probed, Bulb):
                         found_by_ip[probed.ip] = probed
             except OSError:
                 # El Firewall de Windows puede filtrar las respuestas broadcast: no es un
@@ -219,7 +231,7 @@ class WizUdpController:
         if not found_by_ip and local_ip:
             network = ipaddress.IPv4Network(f"{local_ip}/24", strict=False)
             tasks = [
-                self.probe_bulb(str(host_ip), timeout=0.35)
+                self._probe_bulb(str(host_ip), timeout=0.35, retries=0)
                 for host_ip in network.hosts()
                 if str(host_ip) != local_ip
             ]
@@ -232,7 +244,22 @@ class WizUdpController:
 
     async def probe_bulb(self, ip: str, timeout: float = 1.0) -> Bulb | None:
         """Consulta getSystemConfig y getPilot para construir una entidad Bulb completa."""
-        sys_resp = await self._send_request(ip, "getSystemConfig", {}, timeout=timeout)
+        return await self._probe_bulb(ip, timeout=timeout, retries=2)
+
+    async def _probe_bulb(
+        self,
+        ip: str,
+        *,
+        timeout: float = 1.0,
+        retries: int = 2,
+    ) -> Bulb | None:
+        sys_resp = await self._send_request(
+            ip,
+            "getSystemConfig",
+            {},
+            timeout=timeout,
+            retries=retries,
+        )
         if not sys_resp or not isinstance(sys_resp.get("result"), dict):
             return None
 
@@ -242,7 +269,7 @@ class WizUdpController:
         raw_fw = sys_result.get("fwVersion")
         fw_version = _safe_text(raw_fw, "") if raw_fw is not None else None
 
-        state = await self.get_state(ip, timeout=timeout)
+        state = await self.get_state(ip, timeout=timeout, retries=retries)
         return Bulb(
             ip=ip,
             mac=mac,
@@ -253,9 +280,14 @@ class WizUdpController:
             fw_version=fw_version or None,
         )
 
-    async def get_state(self, ip: str, timeout: float = 1.0) -> LightState | None:
+    async def get_state(
+        self,
+        ip: str,
+        timeout: float = 1.0,
+        retries: int = 2,
+    ) -> LightState | None:
         """Obtiene el estado en vivo del foco mediante el metodo UDP getPilot."""
-        response = await self._send_request(ip, "getPilot", {}, timeout=timeout)
+        response = await self._send_request(ip, "getPilot", {}, timeout=timeout, retries=retries)
         if not response or not isinstance(response.get("result"), dict):
             return None
 

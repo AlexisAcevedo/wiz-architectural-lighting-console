@@ -170,6 +170,7 @@ class ServiceContext:
                         saved_bulb.ip,
                     )
                     continue
+                saved_bulb.is_online = False
                 self.bulbs[saved_bulb.ip] = saved_bulb
                 registrar = getattr(self.controller, "register_bulb", None)
                 if callable(registrar):

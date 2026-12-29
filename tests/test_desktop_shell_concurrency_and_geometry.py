@@ -793,3 +793,31 @@ def test_quit_app_stops_tray_before_window_destroy_and_on_closed_isolates_errors
     app.on_closed()
     assert app.is_quitting is True
     assert closed_calls == ["bridge"]
+
+
+def test_show_window_notifies_ui_to_refresh_live_state(tmp_path: Path) -> None:
+    """Restoring from tray must call notify_ui so the WebView refreshes bulb states."""
+    scripts: list[str] = []
+
+    class _RecordingWindow(_FakeWindow):
+        def evaluate_js(self, script: str) -> None:
+            scripts.append(script)
+
+    bridge = SimpleNamespace(
+        shutdown=lambda: None,
+        get_tray_snapshot=lambda: {"language": "en", "theme": "architectural-stone"},
+        get_autostart=lambda: {"enabled": False},
+    )
+    service = SimpleNamespace(get_language=lambda: "en", get_theme=lambda: "architectural-stone")
+    app = DesktopApplication(
+        service=service,  # type: ignore[arg-type]
+        bridge=bridge,  # type: ignore[arg-type]
+        index_path=tmp_path / "index.html",
+        icon_path=tmp_path / "app.ico",
+        ui_dir=tmp_path,
+    )
+    app._window = _RecordingWindow()
+    app._is_window_visible = False
+
+    app.show_window()
+    assert any("onTrayStateChanged" in s for s in scripts)

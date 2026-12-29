@@ -350,7 +350,7 @@ function refreshStates(statusMessage) {
   return invokeApi(
     () => getBackendApi().refresh_states(),
     statusMessage || (() => t("status.syncedTray")),
-    { silent: true }
+    { silent: true, dedupeKey: "refresh:states" }
   );
 }
 
@@ -486,9 +486,15 @@ export function bindEvents() {
   bindAutomationEvents();
   bindGlobalHotkeyEvents();
 
+  let lastVisibilityRefreshMs = 0;
   document.addEventListener("visibilitychange", () => {
     const api = getBackendApi();
     if (!document.hidden && api) {
+      const now = Date.now();
+      if (now - lastVisibilityRefreshMs >= 2000) {
+        lastVisibilityRefreshMs = now;
+        refreshStates();
+      }
       if (appState.ambilight && appState.ambilight.active) {
         invokeApi(() => api.get_ambilight_status(), null, {
           silent: true, poll: true, dedupeKey: "poll:ambilight"

@@ -128,10 +128,7 @@ class BridgeHandlers:
 
         async def _init() -> None:
             self._service.ensure_automation_tasks()
-            if not self._service.list_bulbs():
-                await self._service.discover_bulbs(wait_time=1.8)
-            else:
-                await self._service.refresh_states()
+            await self._service.refresh_and_reconcile(wait_time=1.8)
 
         return self._call(_init, timeout=15.0)
 

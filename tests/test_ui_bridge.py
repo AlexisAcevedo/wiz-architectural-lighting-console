@@ -469,3 +469,60 @@ async def test_webview_bridge_zones_and_multibulb_custom_scene(tmp_path) -> None
             assert deleted["zones"] == []
         finally:
             bridge.shutdown()
+
+
+async def test_get_initial_state_refreshes_all_and_reconciles_dhcp_rotation(
+    tmp_path: Any,
+) -> None:
+    """get_initial_state refreshes all bulbs and auto-discovers DHCP IP changes by MAC."""
+    from wiz_console.adapters.storage.json_repositories import (
+        JsonBulbRepository,
+        JsonSceneRepository,
+        JsonZoneRepository,
+    )
+    from wiz_console.domain.models import Bulb
+
+    bulb_repo = JsonBulbRepository(data_dir=tmp_path)
+    bulb_repo.save_bulbs([Bulb(ip="192.168.100.6", mac="aabbccddeeff", name="Main Lamp")])
+
+    async with FakeWizBulbServer(mac="aabbccddeeff") as live_server:
+        controller = WizUdpController(probe_candidates=[live_server.endpoint])
+        service = LightControlService(
+            controller=controller,
+            bulb_repository=bulb_repo,
+            scene_repository=JsonSceneRepository(data_dir=tmp_path),
+            zone_repository=JsonZoneRepository(data_dir=tmp_path),
+        )
+        bridge = WebviewBridge(service=service)
+        try:
+            env = await asyncio.to_thread(bridge.get_initial_state)
+            assert env["ok"] is True
+            assert len(env["bulbs"]) == 1
+            assert env["bulbs"][0]["ip"] == live_server.endpoint
+            assert env["bulbs"][0]["name"] == "Main Lamp"
+            assert env["bulbs"][0]["is_online"] is True
+            assert bulb_repo.load_bulbs()[0].ip == live_server.endpoint
+        finally:
+            bridge.shutdown()
+
+
+async def test_bridge_set_power_exposes_explicit_error_on_zero_ack() -> None:
+    """_sanitize_error preserves the explicit zero-ACK set_power error message."""
+    from wiz_console.domain.models import Bulb
+
+    class _DeadController(WizUdpController):
+        async def probe_bulb(self, ip: str, timeout: float = 1.0) -> Bulb | None:
+            return None
+
+        async def set_power(self, ip: str, is_on: bool, brightness: int | None = None) -> bool:
+            return False
+
+    service = LightControlService(controller=_DeadController(probe_candidates=[]))
+    await service.add_manual_bulb("192.168.0.77", name="Offline Lamp")
+    bridge = WebviewBridge(service=service)
+    try:
+        resp = await asyncio.to_thread(bridge.set_power, True)
+        assert resp["ok"] is False
+        assert resp["error"] == "No target bulb responded to the power command."
+    finally:
+        bridge.shutdown()

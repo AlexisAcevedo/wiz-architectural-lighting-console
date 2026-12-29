@@ -45,7 +45,7 @@ APP_DATA_DIR_NAME = "WizConsole"
 LEGACY_APP_DATA_DIR_NAME = "GestorDeLuces"
 UNIX_DATA_DIR_NAME = ".wiz_console"
 LEGACY_UNIX_DATA_DIR_NAME = ".gestor_de_luces"
-MIGRATED_DATA_FILES = ("bulbs.json", "custom_scenes.json", "settings.json")
+MIGRATED_DATA_FILES = ("bulbs.json", "custom_scenes.json", "settings.json", "zones.json")
 
 
 def _migrate_legacy_data_dir(legacy_dir: Path, target_dir: Path) -> bool:
@@ -338,6 +338,25 @@ def _sanitize_float(value: Any, low: float, high: float, default: float) -> floa
     return max(low, min(high, parsed))
 
 
+def _sanitize_ip_string_map(raw: Any, allowed_values: tuple[str, ...]) -> dict[str, str]:
+    if not isinstance(raw, dict):
+        return {}
+    cleaned: dict[str, str] = {}
+    for raw_ip, raw_val in raw.items():
+        if not isinstance(raw_ip, str) or not isinstance(raw_val, str):
+            continue
+        ip = raw_ip.strip()
+        val = raw_val.strip().lower()
+        if not ip or val not in allowed_values:
+            continue
+        try:
+            validate_local_endpoint(ip)
+        except ValueError:
+            continue
+        cleaned[ip] = val
+    return cleaned
+
+
 def _sanitize_ambilight_prefs(raw: Any) -> dict[str, Any]:
     data = raw if isinstance(raw, dict) else {}
     mode = str(data.get("color_mode", "vibrant")).strip().lower()
@@ -345,7 +364,7 @@ def _sanitize_ambilight_prefs(raw: Any) -> dict[str, Any]:
         mode = "vibrant"
     mon = data.get("monitor_index", 1)
     monitor_index = mon if (isinstance(mon, int) and not isinstance(mon, bool) and mon >= 0) else 1
-    return {
+    result: dict[str, Any] = {
         "monitor_index": monitor_index,
         "color_mode": mode,
         "auto_brightness": bool(data.get("auto_brightness", True)),
@@ -353,16 +372,24 @@ def _sanitize_ambilight_prefs(raw: Any) -> dict[str, Any]:
         "smoothing_alpha": _sanitize_float(data.get("smoothing_alpha"), 0.05, 1.0, 0.38),
         "min_brightness": _sanitize_int(data.get("min_brightness"), 10, 20, 10),
     }
+    if "region_map" in data:
+        result["region_map"] = _sanitize_ip_string_map(
+            data.get("region_map"),
+            ("full", "left", "right", "top", "bottom", "center"),
+        )
+    if "letterbox_crop" in data:
+        result["letterbox_crop"] = bool(data.get("letterbox_crop", True))
+    return result
 
 
 def _sanitize_music_prefs(raw: Any) -> dict[str, Any]:
     data = raw if isinstance(raw, dict) else {}
     palette = str(data.get("palette_mode", "spectrum")).strip().lower()
-    if palette not in ("spectrum", "club", "chill"):
+    if palette not in ("spectrum", "club", "chill", "custom"):
         palette = "spectrum"
     dev = data.get("device_index")
     device_index = dev if (isinstance(dev, int) and not isinstance(dev, bool)) else None
-    return {
+    result: dict[str, Any] = {
         "palette_mode": palette,
         "sensitivity": _sanitize_float(data.get("sensitivity"), 0.3, 3.0, 1.0),
         "smoothing_alpha": _sanitize_float(data.get("smoothing_alpha"), 0.05, 1.0, 0.50),
@@ -370,6 +397,20 @@ def _sanitize_music_prefs(raw: Any) -> dict[str, Any]:
         "brightness": _sanitize_int(data.get("brightness"), 10, 100, 85),
         "device_index": device_index,
     }
+    if "band_map" in data:
+        result["band_map"] = _sanitize_ip_string_map(
+            data.get("band_map"),
+            ("full", "bass", "mid", "treble"),
+        )
+    if "beat_boost" in data:
+        result["beat_boost"] = bool(data.get("beat_boost", True))
+    if isinstance(data.get("custom_palette"), dict):
+        result["custom_palette"] = {
+            str(k): str(v)
+            for k, v in data["custom_palette"].items()
+            if k in ("bass", "mid", "treble") and isinstance(v, str)
+        }
+    return result
 
 
 def _sanitize_settings(raw: dict[str, Any]) -> dict[str, Any]:
