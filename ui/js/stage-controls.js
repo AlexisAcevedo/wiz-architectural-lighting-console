@@ -5,8 +5,9 @@
 import { getBackendApi, invokeApi } from "./bridge-client.js";
 import {
   SCENE_CATEGORY_COLORS, SCENE_CHROMATIC_MAP, appState, bindSliderInteraction, clampInt,
-  formatSceneDisplayName, getPrimaryBulb, hsvToRgb, isSliderProtected, kelvinToCssColor,
-  parseHexToRgb, rgbToHex, rgbToHsv, t, updateAllSlidersFill, updateSliderFill, withButtonBusy
+  formatSceneDisplayName, getActiveZone, getPrimaryBulb, hsvToRgb, isSliderProtected,
+  kelvinToCssColor, parseHexToRgb, rgbToHex, rgbToHsv, t, updateAllSlidersFill, updateSliderFill,
+  withButtonBusy
 } from "./store.js";
 
 const isFocused = (el) => Boolean(el && document.activeElement === el);
@@ -107,10 +108,15 @@ export function renderStageHeaderAndControls() {
   const aperture = document.getElementById("photometric-aperture");
   const drawerPillLabel = document.getElementById("drawer-pill-label");
   const drawerPillDot = document.getElementById("drawer-pill-dot");
+  const bulbStrip = document.getElementById("stage-bulb-strip");
   if (!hasBulbs || !primary) {
     if (shell) {
       shell.setAttribute("data-power", "off");
       shell.setAttribute("data-has-targets", "false");
+    }
+    if (bulbStrip) {
+      bulbStrip.hidden = true;
+      bulbStrip.replaceChildren();
     }
     document.documentElement.style.setProperty("--beam-color", "var(--beam-standby)");
     updateApertureGlow(aperture, false, 0);
@@ -150,13 +156,37 @@ export function renderStageHeaderAndControls() {
   if (applyRgbBtn) {
     applyRgbBtn.disabled = rgbUnsupported;
   }
-  if (drawerPillDot) drawerPillDot.classList.toggle("is-offline", !primary.is_online);
+  const activeZone = getActiveZone();
+  const onlineCount = selectedBulbs.filter((b) => b.is_online).length;
+  const onBulbs = selectedBulbs.filter((b) => b.state && b.state.is_on);
+  const onCount = onBulbs.length;
+  const mixedPower = selectedCount > 1 && onCount > 0 && onCount < selectedCount;
+  const mixedBrightness =
+    selectedCount > 1 &&
+    onBulbs.length > 1 &&
+    new Set(onBulbs.map((b) => b.state.brightness)).size > 1;
+  const mixedMode =
+    selectedCount > 1 &&
+    onBulbs.length > 1 &&
+    new Set(onBulbs.map((b) => b.state.mode)).size > 1;
+  const isMixed = mixedPower || mixedBrightness || mixedMode;
+  const bulbWord = t(selectedCount === 1 ? "stage.bulbSingular" : "stage.bulbPlural");
+
+  if (drawerPillDot) drawerPillDot.classList.toggle("is-offline", onlineCount === 0);
   if (drawerPillLabel) {
-    drawerPillLabel.textContent = selectedCount > 1 ? `${primary.name} (+${selectedCount - 1})` : primary.name;
+    if (activeZone) {
+      drawerPillLabel.textContent = `${activeZone.name} (${selectedCount})`;
+    } else if (selectedCount > 1) {
+      drawerPillLabel.textContent = `${primary.name} (+${selectedCount - 1})`;
+    } else {
+      drawerPillLabel.textContent = primary.name;
+    }
   }
   if (targetSummary) {
     const names = selectedBulbs.map((b) => b.name);
-    if (selectedCount === 1) {
+    if (activeZone) {
+      targetSummary.textContent = `${activeZone.name} · ${selectedCount} ${bulbWord}`;
+    } else if (selectedCount === 1) {
       targetSummary.textContent = primary.name;
     } else if (selectedCount <= 3 && names.length === selectedCount) {
       targetSummary.textContent = t("stage.controllingList", { count: selectedCount, names: names.join(", ") });
@@ -167,7 +197,7 @@ export function renderStageHeaderAndControls() {
   }
 
   const st = primary.state;
-  const isOn = Boolean(st.is_on);
+  const isOn = selectedCount > 1 ? onCount > 0 : Boolean(st.is_on);
   if (shell) shell.setAttribute("data-power", isOn ? "on" : "off");
   if (masterPowerBtn && masterPowerLabel) {
     masterPowerBtn.setAttribute("aria-pressed", String(isOn));
@@ -188,7 +218,7 @@ export function renderStageHeaderAndControls() {
   let modeReadout = t("stage.stateOff");
   const isAmbiActive = Boolean(appState.ambilight && appState.ambilight.active);
   const isMusicActive = Boolean(appState.musicSync && appState.musicSync.active);
-  if (!primary.is_online && !isAmbiActive && !isMusicActive) {
+  if (onlineCount === 0 && !isAmbiActive && !isMusicActive) {
     modeReadout = t("stage.stateOfflineUnreachable");
   } else if (isAmbiActive || isMusicActive) {
     modeReadout = t(isAmbiActive ? "stage.stateStreamingAmbi" : "stage.stateStreamingMusic");
@@ -201,6 +231,15 @@ export function renderStageHeaderAndControls() {
       } else {
         beamCss = kelvinToCssColor(st.temperature || 4200);
       }
+    }
+  } else if (isMixed) {
+    modeReadout = t("stage.stateMixed", { on: onCount, total: selectedCount });
+    const firstLit = onBulbs[0];
+    if (firstLit) {
+      const fst = firstLit.state;
+      beamCss = fst.mode === "rgb" && fst.color
+        ? `rgb(${fst.color.r}, ${fst.color.g}, ${fst.color.b})`
+        : kelvinToCssColor(fst.temperature || 4200);
     }
   } else if (isOn) {
     if (st.mode === "rgb" && st.color) {
@@ -228,7 +267,84 @@ export function renderStageHeaderAndControls() {
     statePill.textContent = modeReadout;
     statePill.title = modeReadout;
   }
-  if (telemetryMeta) telemetryMeta.textContent = `${primary.ip} · ${primary.module_name}`;
+  if (telemetryMeta) {
+    if (selectedCount > 1) {
+      telemetryMeta.textContent = `${onlineCount}/${selectedCount} ${t("stage.onlineWord")} · ${selectedCount} ${bulbWord}`;
+      telemetryMeta.title = selectedBulbs.map((b) => `${b.name} (${b.ip})`).join("\n");
+    } else {
+      telemetryMeta.textContent = `${primary.ip} · ${primary.module_name}`;
+      telemetryMeta.title = "";
+    }
+  }
+
+  if (bulbStrip) {
+    if (selectedCount <= 1) {
+      bulbStrip.hidden = true;
+      bulbStrip.replaceChildren();
+    } else {
+      bulbStrip.hidden = false;
+      const chips = selectedBulbs.map((bulb) => {
+        const chip = document.createElement("div");
+        chip.className = "stage-bulb-chip";
+
+        const focusBtn = document.createElement("button");
+        focusBtn.type = "button";
+        focusBtn.className = "stage-bulb-focus";
+        focusBtn.setAttribute("aria-label", t("stage.focusBulbAria", { name: bulb.name }));
+        focusBtn.addEventListener("click", () => {
+          const api = getBackendApi();
+          if (!api || typeof api.select_targets !== "function") return;
+          invokeApi(() => api.select_targets([bulb.ip]), null, { silent: true });
+        });
+
+        const dot = document.createElement("span");
+        dot.className = "stage-bulb-dot";
+        dot.setAttribute("aria-hidden", "true");
+        const bst = bulb.state || {};
+        if (bulb.is_online && bst.is_on) {
+          const dotColor = bst.mode === "rgb" && bst.color
+            ? `rgb(${bst.color.r}, ${bst.color.g}, ${bst.color.b})`
+            : kelvinToCssColor(bst.temperature || 4200);
+          dot.style.backgroundColor = dotColor;
+        }
+
+        const label = document.createElement("span");
+        label.className = "stage-bulb-name";
+        label.textContent = bulb.name;
+
+        const meta = document.createElement("span");
+        meta.className = "stage-bulb-bri";
+        meta.textContent = !bulb.is_online
+          ? t("stage.offShort")
+          : (bst.is_on ? `${bst.brightness}%` : t("stage.offShort"));
+
+        focusBtn.append(dot, label, meta);
+
+        const toggleBtn = document.createElement("button");
+        toggleBtn.type = "button";
+        toggleBtn.className = "stage-bulb-toggle";
+        const bIsOn = Boolean(bst.is_on);
+        toggleBtn.setAttribute("aria-pressed", String(bIsOn));
+        const powerAria = t(bIsOn ? "rail.powerToggleOnAria" : "rail.powerToggleOffAria", { name: bulb.name });
+        toggleBtn.setAttribute("aria-label", powerAria);
+        toggleBtn.title = powerAria;
+        toggleBtn.textContent = bIsOn ? "●" : "○";
+        toggleBtn.addEventListener("click", () => {
+          const nextPower = !bIsOn;
+          withButtonBusy(toggleBtn, () =>
+            invokeApi(
+              () => getBackendApi().set_power(nextPower, null, [bulb.ip]),
+              () => t(nextPower ? "status.bulbTurnedOn" : "status.bulbTurnedOff", { name: bulb.name })
+            )
+          );
+        });
+
+        chip.append(focusBtn, toggleBtn);
+        return chip;
+      });
+      bulbStrip.replaceChildren(...chips);
+    }
+  }
 
   if (st.color && !appState.isDraggingWheel) {
     const rIn = document.getElementById("input-r");

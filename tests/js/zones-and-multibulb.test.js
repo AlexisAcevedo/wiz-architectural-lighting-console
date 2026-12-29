@@ -13,7 +13,8 @@ import {
   setEnvelopeHandler
 } from "../../ui/js/bridge-client.js";
 import { applyBackendEnvelope, resetUiSyncCache } from "../../ui/js/app.js";
-import { bindFixtureEvents, renderFixtureList, renderZonesStrip } from "../../ui/js/fixtures.js";
+import { bindFixtureEvents, renderFixtureList, renderStageRoomsBar, renderZonesStrip } from "../../ui/js/fixtures.js";
+import { renderStageHeaderAndControls } from "../../ui/js/stage-controls.js";
 import { bindSceneEvents, openCustomSceneDialog, renderCustomScenesGrid } from "../../ui/js/scenes.js";
 
 function buildZonesDom() {
@@ -44,6 +45,13 @@ function buildZonesDom() {
       "bulb-rooms-create-btn": { tag: "button" },
       "bulb-rooms-submit-btn": { tag: "button" },
       "bulb-rooms-error": { tag: "p" },
+      "stage-rooms-bar": { tag: "nav" },
+      "stage-bulb-strip": { tag: "div" },
+      "target-summary": { tag: "p" },
+      "live-state-pill": { tag: "span" },
+      "telemetry-meta": { tag: "span" },
+      "drawer-pill-label": { tag: "span" },
+      "drawer-pill-dot": { tag: "span" },
       "custom-scenes-grid": { tag: "div" },
       "custom-tab-label": { tag: "span" },
       "custom-scene-dialog": { tag: "dialog" },
@@ -130,6 +138,8 @@ describe("Zones UI and Multi-Bulb Custom Scenes (PR 2A.2)", () => {
 
     renderZonesStrip();
     assert.equal(dom.getById("zone-list").children[0].className, "zone-empty");
+    assert.equal(dom.getById("stage-rooms-bar").hidden, false);
+    assert.ok(dom.getById("stage-rooms-bar").querySelector(".stage-room-add-btn"));
 
     // Open zone dialog, uncheck all bulbs -> inline error
     dom.getById("open-add-zone-btn").click();
@@ -226,5 +236,54 @@ describe("Zones UI and Multi-Bulb Custom Scenes (PR 2A.2)", () => {
     await new Promise((r) => setTimeout(r, 0));
     assert.deepEqual(assignCalls, [["192.168.1.11", ["z-empty"]]]);
     assert.equal(dom.getById("bulb-rooms-dialog").open, false);
+  });
+
+  test("stage rooms bar shows active room identity, honest mixed telemetry, and per-bulb strip", async () => {
+    const calls = [];
+    appState.bulbs = [
+      { ip: "192.168.1.10", mac: "aa11", name: "Left", module_name: "M1", is_online: true, state: { is_on: true, mode: "rgb", brightness: 80, color: { r: 255, g: 0, b: 0 } } },
+      { ip: "192.168.1.11", mac: "aa12", name: "Right", module_name: "M2", is_online: true, state: { is_on: false, mode: "temperature", brightness: 50, temperature: 2700 } }
+    ];
+    appState.zones = [{ id: "z-studio", name: "Studio", bulb_ips: ["192.168.1.10", "192.168.1.11"], icon: "room" }];
+    appState.selectedIps = ["192.168.1.10", "192.168.1.11"];
+
+    dom.window.pywebview = {
+      api: {
+        select_targets: async (ips) => {
+          calls.push(["select_targets", ips]);
+          return { ok: true, selected_ips: ips, error: null };
+        },
+        set_power: async (isOn, bri, ips) => {
+          calls.push(["set_power", isOn, ips]);
+          return { ok: true, error: null };
+        }
+      }
+    };
+    await resolveBackendApi();
+    setEnvelopeHandler(applyBackendEnvelope);
+
+    renderStageRoomsBar();
+    renderStageHeaderAndControls();
+
+    const bar = dom.getById("stage-rooms-bar");
+    assert.equal(bar.hidden, false);
+    const roomChip = bar.querySelectorAll(".stage-room-chip")[1];
+    assert.equal(roomChip.getAttribute("aria-pressed"), "true");
+    assert.ok(dom.getById("drawer-pill-label").textContent.includes("Studio (2)"));
+    assert.ok(dom.getById("target-summary").textContent.includes("Studio"));
+    assert.equal(dom.getById("live-state-pill").textContent, "T(stage.stateMixed|on=1,total=2)");
+    assert.ok(!dom.getById("telemetry-meta").textContent.includes("192.168.1.10"));
+
+    const strip = dom.getById("stage-bulb-strip");
+    assert.equal(strip.hidden, false);
+    const chips = strip.querySelectorAll(".stage-bulb-chip");
+    assert.equal(chips.length, 2);
+    chips[1].querySelector(".stage-bulb-toggle").click();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(calls[0], ["set_power", true, ["192.168.1.11"]]);
+
+    chips[0].querySelector(".stage-bulb-focus").click();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(calls[1], ["select_targets", ["192.168.1.10"]]);
   });
 });

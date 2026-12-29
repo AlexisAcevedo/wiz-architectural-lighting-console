@@ -315,6 +315,184 @@
     background-color: var(--surface-3);
   }
 
+  .stage-rooms-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 2px 0 4px;
+    scrollbar-width: none;
+  }
+
+  .stage-rooms-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .stage-rooms-bar[hidden] {
+    display: none;
+  }
+
+  .stage-room-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    min-height: 28px;
+    padding: 4px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--border-subtle);
+    background-color: var(--surface-2);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  }
+
+  .stage-room-chip:hover {
+    border-color: var(--border-strong);
+  }
+
+  .stage-room-chip.is-empty {
+    border-style: dashed;
+    opacity: 0.76;
+  }
+
+  .stage-room-chip[aria-pressed="true"] {
+    background-color: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-contrast);
+  }
+
+  .stage-room-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background-color: var(--text-muted);
+    opacity: 0.45;
+  }
+
+  .stage-room-dot.is-standby {
+    background-color: var(--status-online);
+    opacity: 0.55;
+  }
+
+  .stage-room-dot.is-on {
+    background-color: var(--status-online);
+    opacity: 1;
+    box-shadow: 0 0 6px var(--status-online);
+  }
+
+  .stage-room-chip[aria-pressed="true"] .stage-room-dot.is-on {
+    box-shadow: none;
+  }
+
+  .stage-room-add-btn {
+    flex-shrink: 0;
+    min-height: 28px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px dashed var(--border-muted);
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 0.76rem;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .stage-room-add-btn:hover {
+    color: var(--text-primary);
+    border-color: var(--border-strong);
+  }
+
+  .stage-bulb-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: -2px;
+  }
+
+  .stage-bulb-strip[hidden] {
+    display: none;
+  }
+
+  .stage-bulb-chip {
+    display: inline-flex;
+    align-items: center;
+    background-color: var(--surface-2);
+    border: 1px solid var(--border-subtle);
+    border-radius: 999px;
+    overflow: hidden;
+    max-width: 100%;
+  }
+
+  .stage-bulb-focus {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 0.74rem;
+    padding: 4px 8px 4px 10px;
+    min-height: 26px;
+    cursor: pointer;
+  }
+
+  .stage-bulb-focus:hover {
+    background-color: var(--surface-3);
+  }
+
+  .stage-bulb-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: var(--text-muted);
+    opacity: 0.5;
+    flex-shrink: 0;
+  }
+
+  .stage-bulb-name {
+    font-weight: 500;
+    max-width: 140px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .stage-bulb-bri {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    color: var(--text-secondary);
+  }
+
+  .stage-bulb-toggle {
+    border: none;
+    border-left: 1px solid var(--border-subtle);
+    background: transparent;
+    color: var(--text-secondary);
+    min-width: 26px;
+    min-height: 26px;
+    padding: 0 7px;
+    cursor: pointer;
+    font-size: 0.75rem;
+    line-height: 1;
+  }
+
+  .stage-bulb-toggle[aria-pressed="true"] {
+    color: var(--status-online);
+  }
+
+  .stage-bulb-toggle:hover {
+    background-color: var(--surface-3);
+    color: var(--text-primary);
+  }
+
   .zone-bulbs-fieldset {
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);

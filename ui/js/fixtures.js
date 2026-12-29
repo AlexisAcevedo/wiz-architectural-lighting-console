@@ -4,7 +4,7 @@
 
 import { getBackendApi, invokeApi } from "./bridge-client.js";
 import {
-  appState, captureFocusKey, clampInt, formatCountdown, isValidIpv4,
+  appState, captureFocusKey, clampInt, formatCountdown, getActiveZone, isValidIpv4,
   restoreFocusKey, setFieldError, t, withButtonBusy
 } from "./store.js";
 import { setStatusMessage, showToast } from "./toasts.js";
@@ -306,6 +306,7 @@ export function renderZonesStrip() {
     hint.className = "zone-empty";
     hint.textContent = t("zones.emptyHint");
     listEl.replaceChildren(hint);
+    renderStageRoomsBar();
     return;
   }
 
@@ -366,6 +367,93 @@ export function renderZonesStrip() {
   });
   listEl.replaceChildren(...chips);
   restoreFocusKey(listEl, focusKey);
+  renderStageRoomsBar();
+}
+
+export function renderStageRoomsBar() {
+  const bar = document.getElementById("stage-rooms-bar");
+  if (!bar) return;
+  const focusKey = captureFocusKey(bar);
+  const bulbs = Array.isArray(appState.bulbs) ? appState.bulbs : [];
+  const zones = Array.isArray(appState.zones) ? appState.zones : [];
+  if (bulbs.length === 0 && zones.length === 0) {
+    bar.hidden = true;
+    bar.replaceChildren();
+    return;
+  }
+
+  bar.hidden = false;
+  const activeZone = getActiveZone();
+  const registeredIps = new Set(bulbs.map((b) => b.ip));
+  const selectedValid = appState.selectedIps.filter((ip) => registeredIps.has(ip));
+  const isAllSelected = bulbs.length > 0 && selectedValid.length === bulbs.length && !activeZone;
+
+  const items = [];
+
+  if (bulbs.length > 0) {
+    const allBtn = document.createElement("button");
+    allBtn.type = "button";
+    allBtn.className = "stage-room-chip";
+    allBtn.setAttribute("data-room-id", "__all__");
+    allBtn.setAttribute("data-focus-key", "stage-room:__all__");
+    allBtn.setAttribute("aria-pressed", String(isAllSelected));
+    allBtn.textContent = `${t("stage.allRooms")} (${bulbs.length})`;
+    allBtn.addEventListener("click", () => {
+      const api = getBackendApi();
+      if (!api || typeof api.select_targets !== "function") return;
+      const allIps = bulbs.map((b) => b.ip);
+      invokeApi(() => api.select_targets(allIps), null, { silent: true });
+    });
+    items.push(allBtn);
+  }
+
+  zones.forEach((zone) => {
+    const matchedBulbs = (zone.bulb_ips || [])
+      .map((ip) => bulbs.find((b) => b.ip === ip))
+      .filter(Boolean);
+    const isEmpty = matchedBulbs.length === 0;
+    const isActive = Boolean(activeZone && activeZone.id === zone.id);
+    const anyOn = matchedBulbs.some((b) => b.is_online && b.state && b.state.is_on);
+    const anyOnline = matchedBulbs.some((b) => b.is_online);
+
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = `stage-room-chip${isEmpty ? " is-empty" : ""}`;
+    chip.setAttribute("data-room-id", zone.id);
+    chip.setAttribute("data-focus-key", `stage-room:${zone.id}`);
+    chip.setAttribute("aria-pressed", String(isActive));
+    if (isEmpty) chip.title = t("rooms.emptyChipHint");
+
+    const dot = document.createElement("span");
+    dot.className = `stage-room-dot${anyOn ? " is-on" : (anyOnline ? " is-standby" : "")}`;
+    dot.setAttribute("aria-hidden", "true");
+
+    const label = document.createElement("span");
+    label.textContent = `${zone.name} (${matchedBulbs.length})`;
+
+    chip.append(dot, label);
+    chip.addEventListener("click", () => {
+      if (isEmpty) {
+        openZoneDialog(zone);
+        return;
+      }
+      const api = getBackendApi();
+      if (!api || typeof api.select_zone !== "function") return;
+      invokeApi(() => api.select_zone(zone.id), () => t("status.zoneSelected", { name: zone.name }));
+    });
+    items.push(chip);
+  });
+
+  const addBtn = document.createElement("button");
+  addBtn.type = "button";
+  addBtn.className = "stage-room-add-btn";
+  addBtn.setAttribute("data-focus-key", "stage-room:__add__");
+  addBtn.textContent = t("stage.newRoomShort");
+  addBtn.addEventListener("click", () => openZoneDialog(null));
+  items.push(addBtn);
+
+  bar.replaceChildren(...items);
+  restoreFocusKey(bar, focusKey);
 }
 
 export function openZoneDialog(existingZone = null, preselectIps = null) {

@@ -204,6 +204,8 @@
     <!-- Central Photometric Stage: Live state readout, dimming, and mode panels -->
     <main class="photometric-stage" aria-label="Light parameter controls" data-i18n-aria-label="stage.ariaLabel">
       <h1 class="sr-only" data-i18n="app.windowTitle">WiZ Architectural Lighting Console</h1>
+      <!-- Stage Rooms Bar: First-class room switching without opening the drawer -->
+      <nav id="stage-rooms-bar" class="stage-rooms-bar" aria-label="House rooms" data-i18n-aria-label="zones.listAria" hidden></nav>
       <!-- Live Photometric Header (Primary Hero Control) -->
       <header class="stage-header">
         <div class="stage-identity">
@@ -247,6 +249,9 @@
           </button>
         </div>
       </header>
+
+      <!-- Multi-bulb Quick Control Strip (visible only when >1 bulb is selected) -->
+      <div id="stage-bulb-strip" class="stage-bulb-strip" role="group" aria-label="Selected bulbs" data-i18n-aria-label="stage.bulbStripAria" hidden></div>
 
       <!-- Empty / No-Selection Banner -->
       <section class="control-well stage-empty-banner" id="stage-empty-banner" aria-live="polite" hidden>
