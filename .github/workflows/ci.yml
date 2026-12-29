@@ -45,8 +45,11 @@ jobs:
       - name: Static security analysis (bandit)
         run: python -m bandit -r src -q -f json -o bandit-report.json
 
+      # Temporary exception: Pillow 13.0.0 is currently latest on PyPI (13.1.0 not yet released);
+      # WizConsole only draws local tray icons via PIL.Image/ImageDraw and never uses ImageMath
+      # or decodes untrusted images. Remove once Pillow >= 13.1.0 is published and pinned.
       - name: Dependency audit (pip-audit)
-        run: python -m pip_audit
+        run: python -m pip_audit --ignore-vuln CVE-2026-137940
 
       - name: Upload coverage report
         if: always()
