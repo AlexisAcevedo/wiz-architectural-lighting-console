@@ -114,6 +114,12 @@
     --shadow-drawer: 16px 0 42px rgba(20, 18, 15, 0.22);
 
     /* Acentos semanticos y controles */
+    --accent: #181715;
+    --accent-contrast: #FAF8F4;
+    --danger: #C83E37;
+    --select-popup-bg: #FAF8F4;
+    --select-option-hover: rgba(24, 23, 21, 0.08);
+    --select-chevron-color: #4A4640;
     --status-online: #1F8A5B;
     --status-offline: #C83E37;
     --braun-signal: #D9531E;
@@ -204,6 +210,12 @@
     --shadow-drawer: inset 0 1px 0 rgba(255, 255, 255, 0.08), 20px 0 56px rgba(0, 0, 0, 0.72);
 
     /* Acentos semanticos y controles */
+    --accent: #E8ECF4;
+    --accent-contrast: #0F131A;
+    --danger: #F87171;
+    --select-popup-bg: #181C24;
+    --select-option-hover: rgba(243, 245, 248, 0.10);
+    --select-chevron-color: #B6C0D2;
     --status-online: #34D399;
     --status-offline: #F87171;
     --braun-signal: var(--beam-color);
