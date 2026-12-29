@@ -284,6 +284,20 @@ describe("formatSceneDisplayName()", () => {
     assert.equal(store.formatSceneDisplayName(null), "");
     assert.equal(store.formatSceneDisplayName(undefined), "");
   });
+
+  test("uses localized sceneNames lookup table when provided", () => {
+    installGlobals({
+      i18n: Object.assign(createFakeI18n(), {
+        getLanguage: () => "es",
+        sceneNames: {
+          en: { 1: "Ocean", 12: "Daylight" },
+          es: { 1: "Océano", 12: "Luz de día" }
+        }
+      })
+    });
+    assert.equal(store.formatSceneDisplayName({ scene_id: 1, name: "Ocean" }), "Océano");
+    assert.equal(store.formatSceneDisplayName({ scene_id: 12, name: "Daylight" }), "Luz de día");
+  });
 });
 
 /* -------------------------------------------------------- primary fixture */

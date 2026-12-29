@@ -31,17 +31,17 @@ describe("Stage 1 static HTML & CSS invariants", () => {
     assert.doesNotMatch(STYLES_CSS, /\.scale-preset-btn\.pos-/);
   });
 
-  test("promotes #toast-region to manual popover anchored at top-right", () => {
+  test("promotes #toast-region to manual popover anchored at bottom-center", () => {
     assert.match(INDEX_HTML, /<div\b[^>]*id="toast-region"[^>]*popover="manual"/);
     const toastRule = STYLES_CSS.match(/\.toast-region\s*\{([^}]*)\}/);
     assert.ok(toastRule, ".toast-region rule missing");
-    assert.match(toastRule[1], /inset:\s*56px 16px auto auto/);
-    assert.doesNotMatch(toastRule[1], /bottom:\s*16px/);
+    assert.match(toastRule[1], /inset:\s*auto 16px 16px 16px/);
+    assert.match(toastRule[1], /margin-inline:\s*auto/);
     assert.match(STYLES_CSS, /\.toast-region:not\(\[popover\]\),\s*\.toast-region:popover-open\s*\{[\s\S]*?display:\s*flex/);
   });
 
   test("enables functional .well-description helpers and 480px stage responsive rules", () => {
-    assert.match(STYLES_CSS, /\.floor-hint,[\s\S]*?\.custom-scenes-toolbar \.well-description,[\s\S]*?details\.sleep-timer-well\[open\] \.well-description\s*\{[\s\S]*?display:\s*block/);
+    assert.match(STYLES_CSS, /\.floor-hint,[\s\S]*?\.custom-scenes-toolbar \.well-description,[\s\S]*?details\.sleep-timer-well\[open\] \.well-description,[\s\S]*?details\.automation-well\[open\] \.well-description\s*\{[\s\S]*?display:\s*block/);
     assert.match(STYLES_CSS, /@container stage \(max-width:\s*480px\)\s*\{\s*\.mode-tabs\s*\{\s*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
     assert.match(STYLES_CSS, /@container stage \(max-width:\s*480px\)\s*\{[\s\S]*?\.stage-header\s*\{\s*flex-wrap:\s*wrap/);
   });

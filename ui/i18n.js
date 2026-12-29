@@ -157,6 +157,7 @@
       "scenes.catHoliday": "Holiday",
       "scenes.catHolidayCount": "Holiday ({count})",
       "scenes.speedLabel": "Transition Speed",
+      "scenes.speedDynamicHint": "Dynamic scenes only",
       "scenes.gridAria": "WiZ firmware scenes",
       "scenes.tagDynamic": "Dynamic",
       "scenes.tagStatic": "Static",
@@ -279,7 +280,7 @@
       "auto.onAirColorLabel": "On-Air Color",
       "auto.onAirLive": "ON AIR",
       "auto.ruleProcessLabel": "Process (.exe)",
-      "auto.ruleSceneLabel": "Scene #",
+      "auto.ruleSceneLabel": "Scene",
       "auto.addRuleBtn": "Add Rule",
       "auto.removeRule": "Remove",
       "auto.localApiEnabled": "Enable loopback HTTP API (127.0.0.1)",
@@ -613,6 +614,7 @@
       "scenes.catHoliday": "Festivas",
       "scenes.catHolidayCount": "Festivas ({count})",
       "scenes.speedLabel": "Velocidad de Transición",
+      "scenes.speedDynamicHint": "Solo escenas dinámicas",
       "scenes.gridAria": "Escenas de firmware WiZ",
       "scenes.tagDynamic": "Dinámica",
       "scenes.tagStatic": "Estática",
@@ -738,7 +740,7 @@
       "auto.onAirColorLabel": "Color Al Aire",
       "auto.onAirLive": "AL AIRE",
       "auto.ruleProcessLabel": "Proceso (.exe)",
-      "auto.ruleSceneLabel": "Escena #",
+      "auto.ruleSceneLabel": "Escena",
       "auto.addRuleBtn": "Agregar regla",
       "auto.removeRule": "Quitar",
       "auto.localApiEnabled": "Activar API HTTP local (127.0.0.1)",
@@ -764,16 +766,16 @@
       "dialog.renameFailed": "No se pudo renombrar la luminaria. Intenta de nuevo.",
 
       "dialog.presetSaveTitle": "Guardar Preset",
-      "dialog.presetSaveSubtitle": "Guarda el estado actual de la luminaria para recuperarlo en cualquier momento.",
+      "dialog.presetSaveSubtitle": "Guarda el estado actual del foco para recuperarlo en cualquier momento.",
       "dialog.presetEditTitle": "Editar Preset",
-      "dialog.presetEditSubtitle": "Renombra este preset o sobrescribe sus ajustes con el estado actual de la luminaria.",
+      "dialog.presetEditSubtitle": "Renombra este preset o sobrescribe sus ajustes con el estado actual del foco.",
       "dialog.presetNameLabel": "Nombre del Preset",
       "dialog.presetNamePlaceholder": "Programación Nocturna",
-      "dialog.presetOverwrite": "Sobrescribir parámetros con el estado en vivo actual de la luminaria",
+      "dialog.presetOverwrite": "Sobrescribir parámetros con el estado en vivo actual del foco",
       "dialog.presetSaveSubmit": "Guardar Preset",
       "dialog.presetUpdateSubmit": "Actualizar Preset",
       "dialog.presetSaveFailed": "No se pudo guardar el preset. Intenta de nuevo.",
-      "dialog.presetMultibulb": "Capturar el estado individual de cada foco (escena multibombilla)",
+      "dialog.presetMultibulb": "Capturar el estado individual de cada foco (escena multifoco)",
 
       "zones.title": "Habitaciones",
       "zones.newBtn": "+ Nueva habitación",
@@ -805,7 +807,7 @@
       "status.zoneSaved": "Habitación \"{name}\" guardada.",
       "status.zoneDeleted": "Habitación \"{name}\" eliminada.",
       "status.bulbRoomsSaved": "Habitaciones actualizadas para \"{name}\".",
-      "custom.multibulbBadge": "Multibombilla ({count})",
+      "custom.multibulbBadge": "Multifoco ({count})",
 
       /* Mensajes de estado (Status Banner) */
       "status.warning": "Advertencia: {error}",
@@ -1001,8 +1003,30 @@
     });
   }
 
+  const SCENE_NAMES = {
+    en: {
+      1: "Ocean", 2: "Romance", 3: "Sunset", 4: "Party", 5: "Fireplace", 6: "Cozy",
+      7: "Forest", 8: "Pastel colors", 9: "Wake-up", 10: "Bedtime", 11: "Warm white",
+      12: "Daylight", 13: "Cool white", 14: "Night light", 15: "Focus", 16: "Relax",
+      17: "True colors", 18: "TV time", 19: "Plant growth", 20: "Spring", 21: "Summer",
+      22: "Fall", 23: "Deep dive", 24: "Jungle", 25: "Mojito", 26: "Club",
+      27: "Christmas", 28: "Halloween", 29: "Candlelight", 30: "Golden white", 31: "Pulse",
+      32: "Steampunk", 33: "Diwali", 34: "White", 35: "Alarm", 36: "Snowy sky"
+    },
+    es: {
+      1: "Océano", 2: "Romance", 3: "Atardecer", 4: "Fiesta", 5: "Chimenea", 6: "Acogedor",
+      7: "Bosque", 8: "Colores pastel", 9: "Despertar", 10: "Hora de dormir", 11: "Blanco cálido",
+      12: "Luz de día", 13: "Blanco frío", 14: "Luz nocturna", 15: "Concentración", 16: "Relajación",
+      17: "Colores reales", 18: "Hora de TV", 19: "Crecimiento de plantas", 20: "Primavera", 21: "Verano",
+      22: "Otoño", 23: "Buceo profundo", 24: "Selva", 25: "Mojito", 26: "Club",
+      27: "Navidad", 28: "Halloween", 29: "Luz de velas", 30: "Blanco dorado", 31: "Pulso",
+      32: "Steampunk", 33: "Diwali", 34: "Blanco", 35: "Alarma", 36: "Nieve"
+    }
+  };
+
   window.I18N = {
     dictionaries: DICTIONARIES,
+    sceneNames: SCENE_NAMES,
     getLanguage,
     setLanguage,
     t,
