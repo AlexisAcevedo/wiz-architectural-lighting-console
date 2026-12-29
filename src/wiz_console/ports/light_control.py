@@ -130,6 +130,10 @@ class LightControlServicePort(Protocol):
         """Consulta en paralelo el estado real (getPilot) de los focos indicados."""
         ...
 
+    async def refresh_and_reconcile(self, wait_time: float = 1.8) -> list[Bulb]:
+        """Refresh all saved bulbs and auto-discover to reconcile DHCP changes if offline."""
+        ...
+
     def select_targets(self, ips: list[str]) -> list[str]:
         """Define que subconjunto de focos recibira los comandos."""
         ...

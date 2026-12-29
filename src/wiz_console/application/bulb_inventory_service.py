@@ -47,21 +47,41 @@ class BulbInventoryService:
                 return ip
         return None
 
+    @staticmethod
+    def _replace_ip_in_list(
+        items: list[str], old_ip: str, new_ip: str | None
+    ) -> tuple[list[str], bool]:
+        if old_ip not in items:
+            return items, False
+        updated: list[str] = []
+        for ip in items:
+            if ip == old_ip:
+                if new_ip is not None and new_ip not in updated:
+                    updated.append(new_ip)
+            elif ip not in updated:
+                updated.append(ip)
+        return updated, True
+
+    @staticmethod
+    def _replace_ip_in_map(
+        mapping: dict[str, str], old_ip: str, new_ip: str | None
+    ) -> tuple[dict[str, str], bool]:
+        if old_ip not in mapping:
+            return mapping, False
+        updated = dict(mapping)
+        value = updated.pop(old_ip)
+        if new_ip is not None and new_ip not in updated:
+            updated[new_ip] = value
+        return updated, True
+
     def _reconcile_bulb_references(self, old_ip: str, new_ip: str | None) -> None:
-        """Propagate bulb removal (new_ip=None) or DHCP IP change into zones and scenes."""
+        """Propagate bulb removal (new_ip=None) or DHCP IP change across all references."""
         zones_changed = False
         for zone in self._ctx.zones.values():
-            if old_ip not in zone.bulb_ips:
-                continue
-            updated: list[str] = []
-            for ip in zone.bulb_ips:
-                if ip == old_ip:
-                    if new_ip is not None and new_ip not in updated:
-                        updated.append(new_ip)
-                elif ip not in updated:
-                    updated.append(ip)
-            zone.bulb_ips = updated
-            zones_changed = True
+            updated_ips, changed = self._replace_ip_in_list(zone.bulb_ips, old_ip, new_ip)
+            if changed:
+                zone.bulb_ips = updated_ips
+                zones_changed = True
         if zones_changed:
             self._ctx.persist_zones()
 
@@ -77,32 +97,79 @@ class BulbInventoryService:
         if scenes_changed:
             self._ctx.persist_scenes()
 
+        settings_changed = False
+        region_map = self._ctx.ambilight_prefs.get("region_map")
+        if isinstance(region_map, dict):
+            updated_regions, changed = self._replace_ip_in_map(region_map, old_ip, new_ip)
+            if changed:
+                self._ctx.ambilight_prefs["region_map"] = updated_regions
+                settings_changed = True
+
+        band_map = self._ctx.music_prefs.get("band_map")
+        if isinstance(band_map, dict):
+            updated_bands, changed = self._replace_ip_in_map(band_map, old_ip, new_ip)
+            if changed:
+                self._ctx.music_prefs["band_map"] = updated_bands
+                settings_changed = True
+
+        wakeup_targets = self._ctx.wakeup_ramp_config.get("target_ips")
+        if isinstance(wakeup_targets, list):
+            updated_wakeup, changed = self._replace_ip_in_list(wakeup_targets, old_ip, new_ip)
+            if changed:
+                self._ctx.wakeup_ramp_config["target_ips"] = updated_wakeup
+                settings_changed = True
+
+        on_air = self._ctx.context_automation.get("on_air")
+        if isinstance(on_air, dict) and isinstance(on_air.get("target_ips"), list):
+            updated_on_air, changed = self._replace_ip_in_list(on_air["target_ips"], old_ip, new_ip)
+            if changed:
+                on_air["target_ips"] = updated_on_air
+                settings_changed = True
+
+        rules = self._ctx.context_automation.get("rules")
+        if isinstance(rules, list):
+            for rule in rules:
+                if isinstance(rule, dict) and isinstance(rule.get("target_ips"), list):
+                    updated_rule, changed = self._replace_ip_in_list(
+                        rule["target_ips"], old_ip, new_ip
+                    )
+                    if changed:
+                        rule["target_ips"] = updated_rule
+                        settings_changed = True
+
+        if settings_changed:
+            self._ctx.persist_settings()
+
+    def _reconcile_mac_change(self, bulb: Bulb, new_ip: str) -> tuple[Bulb | None, bool]:
+        """Reconcile an existing bulb entry when the same MAC appears at a new DHCP IP."""
+        existing = self._ctx.bulbs.get(new_ip)
+        targets_changed = False
+        norm_mac = _normalize_mac(bulb.mac)
+        if existing is None and norm_mac is not None:
+            old_ip = self._find_by_mac(norm_mac, exclude_ip=new_ip)
+            if old_ip is not None:
+                existing = self._ctx.bulbs.pop(old_ip)
+                if old_ip in self._ctx.selected_ips:
+                    updated_targets, targets_changed = self._replace_ip_in_list(
+                        self._ctx.selected_ips, old_ip, new_ip
+                    )
+                    self._ctx.selected_ips = updated_targets
+                self._reconcile_bulb_references(old_ip, new_ip)
+                _LOGGER.info(
+                    "Reconciled bulb MAC %s after DHCP IP change: %s -> %s",
+                    norm_mac,
+                    old_ip,
+                    new_ip,
+                )
+        return existing, targets_changed
+
     async def discover_bulbs(self, wait_time: float = 2.5) -> list[Bulb]:
         """Discover bulbs on the LAN, reconcile DHCP IP changes by MAC, and sync live states."""
         discovered = await self._ctx.controller.discover(wait_time=wait_time)
         targets_changed = False
         for bulb in discovered:
-            existing = self._ctx.bulbs.get(bulb.ip)
-            norm_mac = _normalize_mac(bulb.mac)
-            if existing is None and norm_mac is not None:
-                old_ip = self._find_by_mac(norm_mac, exclude_ip=bulb.ip)
-                if old_ip is not None:
-                    existing = self._ctx.bulbs.pop(old_ip)
-                    if old_ip in self._ctx.selected_ips:
-                        updated_targets: list[str] = []
-                        for target in self._ctx.selected_ips:
-                            replacement = bulb.ip if target == old_ip else target
-                            if replacement not in updated_targets:
-                                updated_targets.append(replacement)
-                        self._ctx.selected_ips = updated_targets
-                        targets_changed = True
-                    self._reconcile_bulb_references(old_ip, bulb.ip)
-                    _LOGGER.info(
-                        "Reconciled bulb MAC %s after DHCP IP change: %s -> %s",
-                        norm_mac,
-                        old_ip,
-                        bulb.ip,
-                    )
+            existing, reconciled_target = self._reconcile_mac_change(bulb, bulb.ip)
+            targets_changed = targets_changed or reconciled_target
             if existing is not None and not existing.name.startswith("WiZ Bulb ("):
                 bulb.name = existing.name
             if existing is not None and bulb.fw_version is None:
@@ -126,6 +193,21 @@ class BulbInventoryService:
         self._ctx.persist_bulbs()
         return self._ctx.list_bulbs()
 
+    async def refresh_and_reconcile(self, wait_time: float = 1.8) -> list[Bulb]:
+        """Refresh all saved bulbs; auto-discover to reconcile DHCP changes if any are offline."""
+        all_ips = list(self._ctx.bulbs.keys())
+        if not all_ips:
+            return await self.discover_bulbs(wait_time=wait_time)
+
+        await self.refresh_states(ips=all_ips)
+        offline_bulbs = [b for b in self._ctx.bulbs.values() if not b.is_online]
+        if offline_bulbs and (
+            len(offline_bulbs) == len(self._ctx.bulbs)
+            or any(_normalize_mac(b.mac) is not None for b in offline_bulbs)
+        ):
+            return await self.discover_bulbs(wait_time=wait_time)
+        return self._ctx.list_bulbs()
+
     async def add_manual_bulb(
         self,
         ip: str,
@@ -146,10 +228,18 @@ class BulbInventoryService:
 
         probed = await self._ctx.controller.probe_bulb(cleaned_ip)
         validated_name = validate_display_name(name, "Bulb") if (name and name.strip()) else None
+        targets_changed = False
         if probed is not None:
             probed.protocol = cleaned_proto
+            existing, targets_changed = self._reconcile_mac_change(probed, cleaned_ip)
             if validated_name:
                 probed.name = validated_name
+            elif existing is not None and not existing.name.startswith("WiZ Bulb ("):
+                probed.name = existing.name
+            if existing is not None and probed.fw_version is None:
+                probed.fw_version = existing.fw_version
+            if existing is not None and probed.rssi is None:
+                probed.rssi = existing.rssi
             self._ctx.bulbs[cleaned_ip] = probed
         else:
             prefix = "Govee Bulb" if cleaned_proto == "govee" else "WiZ Bulb"
@@ -163,6 +253,13 @@ class BulbInventoryService:
 
         if cleaned_ip not in self._ctx.selected_ips:
             self._ctx.selected_ips.append(cleaned_ip)
+            targets_changed = True
+
+        if targets_changed:
+            resolved = self._ctx.get_target_ips()
+            self._ctx.ambilight.update_targets(resolved)
+            self._ctx.music_sync.update_targets(resolved)
+            self._ctx.persist_settings()
 
         self._ctx.persist_bulbs()
         return self._ctx.bulbs[cleaned_ip]

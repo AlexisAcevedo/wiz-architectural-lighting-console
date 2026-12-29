@@ -65,7 +65,10 @@ class BulbControlService:
             return bulb
 
         results = await asyncio.gather(*(_apply(ip) for ip in target_ips))
-        return list(results)
+        result_list = list(results)
+        if result_list and all(not bulb.is_online for bulb in result_list):
+            raise RuntimeError("No target bulb responded to the power command.")
+        return result_list
 
     async def set_brightness(
         self,

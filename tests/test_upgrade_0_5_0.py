@@ -137,12 +137,17 @@ def test_upgrade_from_v0_4_3_migrates_data_settings_and_autostart(
         json.dumps({"language": "es", "theme": "atmospheric-dark"}),
         encoding="utf-8",
     )
+    (legacy_dir / "zones.json").write_text(
+        json.dumps([{"id": "room1", "name": "Studio", "bulb_ips": ["192.168.1.40"]}]),
+        encoding="utf-8",
+    )
 
     monkeypatch.setenv("LOCALAPPDATA", str(local_appdata))
     data_dir = resolve_default_data_dir()
     assert data_dir == local_appdata / APP_DATA_DIR_NAME
     # Legacy v0.4.3 backup remains untouched on disk.
     assert (legacy_dir / "bulbs.json").is_file()
+    assert (data_dir / "zones.json").is_file()
 
     service = LightControlService(
         controller=WizUdpController(probe_candidates=[]),

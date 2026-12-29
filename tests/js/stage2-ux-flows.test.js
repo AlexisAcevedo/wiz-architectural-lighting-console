@@ -405,4 +405,28 @@ describe("Stage 2 UX flows & validation", () => {
     assert.equal(dismissed, true);
     assert.equal(dom.getById("toast-region").children.length, 0);
   });
+
+  test("master-power-btn starts disabled in HTML pre-hydration and offline bulb shows honest pill", async () => {
+    const { readFileSync } = await import("node:fs");
+    const html = readFileSync(new URL("../../ui/index.html", import.meta.url), "utf8");
+    const powerBtnMatch = html.match(/<button[^>]*id="master-power-btn"[^>]*>/s);
+    assert.ok(powerBtnMatch);
+    assert.match(powerBtnMatch[0], /\bdisabled\b/);
+    assert.match(powerBtnMatch[0], /data-state-disabled="true"/);
+
+    appState.bulbs = [
+      {
+        ip: "192.168.0.10",
+        mac: "aa",
+        name: "Desk",
+        module_name: "MOD",
+        is_online: false,
+        state: { is_on: false, brightness: 60, mode: "temperature", temperature: 4200 }
+      }
+    ];
+    appState.selectedIps = ["192.168.0.10"];
+    renderStageHeaderAndControls();
+    assert.equal(dom.getById("live-state-pill").textContent, "T(stage.stateOfflineUnreachable)");
+    assert.equal(dom.getById("master-power-btn").disabled, false);
+  });
 });

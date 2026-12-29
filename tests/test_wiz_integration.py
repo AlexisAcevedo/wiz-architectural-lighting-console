@@ -237,3 +237,220 @@ async def test_discover_bulbs_reconciles_dhcp_ip_change_by_mac() -> None:
     assert reconciled is not None
     assert reconciled.name == "Studio Key"
     assert service.get_target_ips() == ["192.168.1.44"]
+
+
+async def test_udp_send_request_retries_transient_packet_drop(monkeypatch) -> None:
+    """_send_request retries transient timeouts before succeeding."""
+    import asyncio as _asyncio
+
+    calls = 0
+    original_wait_for = _asyncio.wait_for
+
+    async def flaky_wait_for(aw, timeout):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            # Close the coroutine cleanly so Python does not warn.
+            if hasattr(aw, "close"):
+                aw.close()
+            raise TimeoutError("transient UDP drop")
+        return await original_wait_for(aw, timeout=timeout)
+
+    monkeypatch.setattr(_asyncio, "wait_for", flaky_wait_for)
+    async with FakeWizBulbServer(mac="a8bb50df9099") as server:
+        controller = WizUdpController(probe_candidates=[server.endpoint])
+        state = await controller.get_state(server.endpoint, timeout=0.4)
+        assert state is not None
+        assert calls == 2
+
+
+async def test_reconcile_propagates_dhcp_ip_to_all_settings_and_manual_add_dedups(
+    tmp_path,
+) -> None:
+    """DHCP reconciliation updates zones, scenes, selected_ips, and all settings IP maps."""
+    from dataclasses import replace
+
+    from wiz_console.adapters.storage.json_repositories import JsonSettingsRepository
+    from wiz_console.domain.models import LightState, Zone
+    from wiz_console.domain.scenes import BulbSceneState, CustomScene
+
+    class _ZoneRepo:
+        def __init__(self, zones: list[Zone]) -> None:
+            self.saved = list(zones)
+
+        def load_zones(self) -> list[Zone]:
+            return list(self.saved)
+
+        def save_zones(self, zones: list[Zone]) -> None:
+            self.saved = list(zones)
+
+    class _SceneRepo:
+        def __init__(self, scenes: list[CustomScene]) -> None:
+            self.saved = list(scenes)
+
+        def load_scenes(self) -> list[CustomScene]:
+            return list(self.saved)
+
+        def save_scenes(self, scenes: list[CustomScene]) -> None:
+            self.saved = list(scenes)
+
+    class _Ctrl:
+        def __init__(self, online_bulbs: list[Bulb]) -> None:
+            self.online_bulbs = online_bulbs
+
+        async def discover(self, wait_time: float = 2.5) -> list[Bulb]:
+            return [replace(b, is_online=True) for b in self.online_bulbs]
+
+        async def probe_bulb(self, ip: str) -> Bulb | None:
+            match = next((b for b in self.online_bulbs if b.ip == ip), None)
+            return replace(match, is_online=True) if match else None
+
+        async def get_state(self, ip: str) -> LightState | None:
+            match = next((b for b in self.online_bulbs if b.ip == ip), None)
+            return match.state if match else None
+
+        async def set_power(self, ip: str, is_on: bool, brightness: int | None = None) -> bool:
+            return any(b.ip == ip for b in self.online_bulbs)
+
+        async def set_brightness(self, ip: str, brightness: int) -> bool:
+            return True
+
+        async def set_color(self, ip: str, color: Color, brightness: int | None = None) -> bool:
+            return True
+
+        async def set_temperature(
+            self, ip: str, kelvin: int, brightness: int | None = None
+        ) -> bool:
+            return True
+
+        async def set_scene(
+            self, ip: str, scene_id: int, speed: int | None = None, brightness: int | None = None
+        ) -> bool:
+            return True
+
+        async def stream_pilot(self, ip: str, color: Color, brightness: int) -> None:
+            return None
+
+        def close(self) -> None:
+            return None
+
+    old_ip = "192.168.100.6"
+    new_ip = "192.168.0.36"
+    manual_ip = "192.168.0.50"
+    bulb_repo = InMemoryBulbRepository()
+    bulb_repo.saved = [
+        Bulb(ip=old_ip, mac="cc40850a02d4", name="PC Lamp", is_online=True),
+    ]
+    zone_repo = _ZoneRepo([Zone(id="z1", name="PC Room", bulb_ips=[old_ip])])
+    scene_repo = _SceneRepo(
+        [
+            CustomScene(
+                id="s1",
+                name="Focus",
+                mode=LightMode.TEMPERATURE,
+                brightness=80,
+                temperature=4200,
+                bulb_states={old_ip: BulbSceneState(mode=LightMode.TEMPERATURE, brightness=80)},
+            )
+        ]
+    )
+    settings_repo = JsonSettingsRepository(data_dir=tmp_path)
+    settings_repo.save_settings(
+        {
+            "selected_ips": [old_ip],
+            "ambilight_prefs": {"region_map": {old_ip: "left"}},
+            "music_prefs": {"band_map": {old_ip: "bass"}},
+            "wakeup_ramp": {"target_ips": [old_ip]},
+            "context_automation": {
+                "enabled": False,
+                "on_air": {"target_ips": [old_ip]},
+                "rules": [
+                    {
+                        "process_name": "zoom.exe",
+                        "action_type": "scene",
+                        "value": "12",
+                        "target_ips": [old_ip],
+                    }
+                ],
+            },
+        }
+    )
+
+    ctrl = _Ctrl([Bulb(ip=new_ip, mac="cc:40:85:0a:02:d4", name=f"WiZ Bulb ({new_ip})")])
+    service = LightControlService(
+        controller=ctrl,
+        bulb_repository=bulb_repo,
+        zone_repository=zone_repo,
+        scene_repository=scene_repo,
+        settings_repository=settings_repo,
+    )
+    # Persisted bulbs must start unsynced (is_online=False) before live getPilot.
+    assert service.get_bulb(old_ip) is not None
+    assert service.get_bulb(old_ip).is_online is False
+
+    await service.refresh_and_reconcile(wait_time=0.5)
+    assert service.get_bulb(old_ip) is None
+    assert service.get_bulb(new_ip) is not None
+    assert service.get_bulb(new_ip).name == "PC Lamp"
+    assert zone_repo.saved[0].bulb_ips == [new_ip]
+    assert list(scene_repo.saved[0].bulb_states.keys()) == [new_ip]
+    persisted = settings_repo.load_settings()
+    assert persisted["selected_ips"] == [new_ip]
+    assert persisted["ambilight_prefs"]["region_map"] == {new_ip: "left"}
+    assert persisted["music_prefs"]["band_map"] == {new_ip: "bass"}
+    assert persisted["wakeup_ramp"]["target_ips"] == [new_ip]
+    assert persisted["context_automation"]["on_air"]["target_ips"] == [new_ip]
+    assert persisted["context_automation"]["rules"][0]["target_ips"] == [new_ip]
+
+    # Manual add of same MAC on a new IP deduplicates and persists settings.json.
+    ctrl.online_bulbs = [Bulb(ip=manual_ip, mac="cc40850a02d4", name=f"WiZ Bulb ({manual_ip})")]
+    await service.add_manual_bulb(manual_ip)
+    assert service.get_bulb(new_ip) is None
+    assert service.get_bulb(manual_ip) is not None
+    assert service.get_bulb(manual_ip).name == "PC Lamp"
+    assert settings_repo.load_settings()["selected_ips"] == [manual_ip]
+
+
+async def test_set_power_raises_when_no_target_bulb_acknowledges() -> None:
+    """set_power surfaces an explicit error instead of silently returning ok with stale state."""
+    import pytest
+
+    class _OfflineCtrl:
+        async def discover(self, wait_time: float = 2.5) -> list[Bulb]:
+            return []
+
+        async def probe_bulb(self, ip: str) -> Bulb | None:
+            return None
+
+        async def get_state(self, ip: str):
+            return None
+
+        async def set_power(self, ip: str, is_on: bool, brightness: int | None = None) -> bool:
+            return False
+
+        async def set_brightness(self, ip: str, brightness: int) -> bool:
+            return False
+
+        async def set_color(self, ip: str, color: Color, brightness: int | None = None) -> bool:
+            return False
+
+        async def set_temperature(
+            self, ip: str, kelvin: int, brightness: int | None = None
+        ) -> bool:
+            return False
+
+        async def set_scene(
+            self, ip: str, scene_id: int, speed: int | None = None, brightness: int | None = None
+        ) -> bool:
+            return False
+
+        async def stream_pilot(self, ip: str, color: Color, brightness: int) -> None:
+            return None
+
+        def close(self) -> None:
+            return None
+
+    service = LightControlService(controller=_OfflineCtrl())
+    await service.add_manual_bulb("192.168.0.77", name="Dead Lamp")
+    with pytest.raises(RuntimeError, match="responded"):
+        await service.set_power(True)
