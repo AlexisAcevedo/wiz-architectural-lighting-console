@@ -3,7 +3,7 @@
  */
 
 import { getBackendApi, invokeApi } from "./bridge-client.js";
-import { appState, clampInt, t, withButtonBusy } from "./store.js";
+import { appState, clampInt, formatSceneDisplayName, t, withButtonBusy } from "./store.js";
 
 function pad2(val) {
   return String(Math.max(0, Math.floor(Number(val) || 0))).padStart(2, "0");
@@ -34,16 +34,41 @@ function saveContextAutomation(nextCfg) {
   );
 }
 
+function populateContextRuleSceneSelect() {
+  const sel = document.getElementById("context-rule-scene");
+  if (!sel || typeof sel.replaceChildren !== "function") return;
+  const scenes = Array.isArray(appState.scenes) ? appState.scenes : [];
+  if (scenes.length === 0) return;
+  const prevValue = String(sel.value || "12");
+  const options = scenes.map((scene) => {
+    const opt = document.createElement("option");
+    opt.value = String(scene.scene_id);
+    const num = String(scene.scene_id).padStart(2, "0");
+    opt.textContent = `#${num} · ${formatSceneDisplayName(scene)}`;
+    return opt;
+  });
+  sel.replaceChildren(...options);
+  const validIds = new Set(scenes.map((s) => String(s.scene_id)));
+  sel.value = validIds.has(prevValue) ? prevValue : String(scenes[0].scene_id);
+}
+
 function renderContextRulesList(ctxCfg) {
   const listEl = document.getElementById("context-rules-list");
   if (!listEl) return;
   const rules = Array.isArray(ctxCfg.rules) ? ctxCfg.rules : [];
+  const scenes = Array.isArray(appState.scenes) ? appState.scenes : [];
   const rows = rules.map((rule) => {
     const row = document.createElement("div");
     row.className = "context-rule-row";
     const label = document.createElement("span");
     label.className = "context-rule-label";
-    label.textContent = `${rule.process_name} -> ${rule.action_type}:${rule.value}`;
+    let targetDesc = `${rule.action_type}:${rule.value}`;
+    if (rule.action_type === "scene") {
+      const sid = Number(rule.value);
+      const found = scenes.find((s) => s.scene_id === sid);
+      targetDesc = found ? `${formatSceneDisplayName(found)} (#${sid})` : `#${sid}`;
+    }
+    label.textContent = `${rule.process_name} -> ${targetDesc}`;
     const removeBtn = document.createElement("button");
     removeBtn.type = "button";
     removeBtn.className = "btn btn-ghost btn-compact";
@@ -72,6 +97,7 @@ export function renderAutomationPanel() {
   const localApi = appState.localApi || {};
 
   const badge = document.getElementById("automation-badge");
+  populateContextRuleSceneSelect();
   if (badge) {
     const anyActive = Boolean(
       circ.enabled ||

@@ -719,11 +719,43 @@
   }
 
   .checkbox-control input[type="checkbox"] {
+    appearance: none;
+    -webkit-appearance: none;
     width: 16px;
     height: 16px;
     margin: 0;
-    accent-color: var(--ink-1);
+    flex-shrink: 0;
+    border-radius: 5px;
+    border: 1px solid var(--border-strong);
+    background-color: var(--surface-well-recessed);
+    display: inline-grid;
+    place-content: center;
     cursor: pointer;
+    transition: background-color 120ms ease, border-color 120ms ease;
+  }
+
+  .checkbox-control input[type="checkbox"]::before {
+    content: "";
+    width: 9px;
+    height: 9px;
+    transform: scale(0);
+    transition: transform 110ms ease;
+    background-color: var(--accent-contrast);
+    clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+  }
+
+  .checkbox-control input[type="checkbox"]:checked {
+    background-color: var(--accent);
+    border-color: var(--accent);
+  }
+
+  .checkbox-control input[type="checkbox"]:checked::before {
+    transform: scale(1);
+  }
+
+  .checkbox-control input[type="checkbox"]:focus-visible {
+    outline: 2px solid var(--border-focus);
+    outline-offset: 2px;
   }
 
   .fixture-count-badge {
@@ -966,17 +998,20 @@
     text-overflow: ellipsis;
   }
 
-  /* Toasts de feedback */
+  /* Toasts de feedback — anchored bottom-center so they never cover master power */
   .toast-region {
     position: fixed;
-    inset: 56px 16px auto auto;
+    inset: auto 16px 16px 16px;
+    margin-inline: auto;
+    width: fit-content;
     z-index: 50;
-    max-width: min(420px, calc(100vw - 32px));
+    max-width: min(460px, calc(100vw - 32px));
     pointer-events: none;
   }
 
   .toast-region[popover] {
     margin: 0;
+    margin-inline: auto;
     padding: 0;
     border: none;
     background: transparent;
@@ -988,7 +1023,7 @@
   .toast-region:popover-open {
     display: flex;
     flex-direction: column;
-    align-items: flex-end;
+    align-items: center;
     gap: 8px;
   }
 
@@ -1201,7 +1236,8 @@
 
   .floor-hint,
   .custom-scenes-toolbar .well-description,
-  details.sleep-timer-well[open] .well-description {
+  details.sleep-timer-well[open] .well-description,
+  details.automation-well[open] .well-description {
     display: block;
     line-height: 1.35;
   }
@@ -1358,14 +1394,14 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 4px;
-    padding: 6px 4px;
+    gap: 3px;
+    padding: 6px 2px;
     background-color: transparent;
     color: var(--ink-2);
     border: none;
     border-radius: var(--radius-sm);
     font-family: var(--font-sans);
-    font-size: 0.74rem;
+    font-size: 0.72rem;
     font-weight: 500;
     white-space: nowrap;
     min-width: 0;
@@ -2015,12 +2051,16 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 10px;
     padding: 8px 14px;
     cursor: pointer;
     list-style: none;
     transition: background-color 120ms ease;
+  }
+
+  summary.sleep-timer-header .well-title-group {
+    min-width: 0;
   }
 
   summary.sleep-timer-header::-webkit-details-marker {
@@ -2035,14 +2075,17 @@
     display: inline-flex;
     align-items: center;
     gap: 10px;
+    flex-shrink: 0;
   }
 
   .details-chevron {
     color: var(--text-secondary);
     transition: transform 160ms ease;
+    flex-shrink: 0;
   }
 
-  details.sleep-timer-well[open] .details-chevron {
+  details.sleep-timer-well[open] .details-chevron,
+  details.automation-well[open] .details-chevron {
     transform: rotate(180deg);
   }
 
@@ -2064,6 +2107,8 @@
     font-size: 0.76rem;
     font-variant-numeric: tabular-nums;
     color: var(--text-secondary);
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 
   .timer-status-badge[data-active="true"] {
@@ -2109,7 +2154,11 @@
     gap: 8px;
   }
 
-  .automation-well {
+  details.automation-well {
+    padding: 0;
+    gap: 0;
+    overflow: hidden;
+    flex-shrink: 0;
     margin-top: 10px;
   }
 
@@ -2279,18 +2328,21 @@
 
   .custom-scene-actions {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
     justify-content: flex-end;
     gap: 4px;
     padding-top: 6px;
     border-top: 1px solid var(--border-subtle);
+    overflow-x: auto;
   }
 
   .custom-scene-actions .btn-compact {
-    padding: 4px 7px;
+    padding: 4px 6px;
     font-size: 0.72rem;
-    gap: 4px;
+    gap: 3px;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 
   .btn-favorite {
@@ -2307,13 +2359,19 @@
   /* Panel 5: Sincronizacion de pantalla en tiempo real (Ambilight) */
   .ambilight-workbench {
     display: grid;
-    grid-template-columns: minmax(175px, 220px) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
     background: var(--surface-keycap-gradient);
     border: 1px solid var(--border-subtle);
     box-shadow: var(--shadow-frame-elevated);
     border-radius: var(--radius-lg);
     padding: 10px 12px;
+  }
+
+  @container stage (min-width: 680px) {
+    .ambilight-workbench {
+      grid-template-columns: minmax(175px, 220px) minmax(0, 1fr);
+    }
   }
 
   .ambilight-preview-card {
@@ -2716,13 +2774,34 @@
   /* Panel 6: Sincronizacion musical en tiempo real (WASAPI Loopback y espectro FFT) */
   .music-workbench {
     display: grid;
-    grid-template-columns: minmax(185px, 235px) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
     background: var(--surface-keycap-gradient);
     border: 1px solid var(--border-subtle);
     box-shadow: var(--shadow-frame-elevated);
     border-radius: var(--radius-lg);
     padding: 10px 12px;
+  }
+
+  @container stage (min-width: 680px) {
+    .music-workbench {
+      grid-template-columns: minmax(185px, 235px) minmax(0, 1fr);
+    }
+  }
+
+  .speed-dynamic-hint {
+    display: none;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    margin: 2px 0 0;
+  }
+
+  .speed-control-box.is-disabled .speed-dynamic-hint {
+    display: block;
+  }
+
+  .speed-control-box {
+    width: 100%;
   }
 
   .music-telemetry-card {

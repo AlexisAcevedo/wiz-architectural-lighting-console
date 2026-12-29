@@ -609,6 +609,7 @@
               value="100"
               disabled
             >
+            <p class="speed-dynamic-hint" data-i18n="scenes.speedDynamicHint">Dynamic scenes only</p>
           </div>
         </div>
 
@@ -1225,8 +1226,8 @@
                 <input type="text" id="context-rule-process" placeholder="code.exe" maxlength="64" spellcheck="false">
               </div>
               <div class="field-group">
-                <label for="context-rule-scene" data-i18n="auto.ruleSceneLabel">Scene #</label>
-                <input type="number" id="context-rule-scene" min="1" max="36" step="1" value="12">
+                <label for="context-rule-scene" data-i18n="auto.ruleSceneLabel">Scene</label>
+                <select id="context-rule-scene" class="console-select"></select>
               </div>
               <button type="button" class="btn btn-ghost" id="add-context-rule-btn" data-i18n="auto.addRuleBtn">Add Rule</button>
             </div>

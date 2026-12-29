@@ -99,6 +99,14 @@ export function t(key, vars) {
 /* Formatea el nombre visible de la escena #19 manteniendo compatibilidad con pywizlight */
 export function formatSceneDisplayName(scene) {
   if (!scene) return "";
+  const i18n = typeof window !== "undefined" ? window.I18N : null;
+  if (i18n && i18n.sceneNames && typeof scene.scene_id === "number") {
+    const lang = typeof i18n.getLanguage === "function" ? i18n.getLanguage() : (appState.language || "en");
+    const table = i18n.sceneNames[lang] || i18n.sceneNames.en;
+    if (table && table[scene.scene_id]) {
+      return table[scene.scene_id];
+    }
+  }
   if (scene.scene_id === 19 || scene.name === "Plantgrowth") {
     return t("scenes.plantGrowth");
   }
