@@ -377,6 +377,10 @@ class LightControlService:
         """Select registered bulbs belonging to a zone as targets."""
         return self._zones.select_zone(zone_id)
 
+    def assign_bulb_zones(self, ip: str, zone_ids: list[str]) -> list[Zone]:
+        """Assign a registered bulb to the exact set of room/zone IDs."""
+        return self._zones.assign_bulb_zones(ip, zone_ids)
+
     def set_custom_scene_favorite(self, scene_id: str, is_favorite: bool) -> CustomScene:
         """Marca o desmarca un preset como favorito de la bandeja y persiste el cambio."""
         return self._scenes.set_custom_scene_favorite(scene_id, is_favorite)

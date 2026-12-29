@@ -54,6 +54,7 @@ JS_API_EXCLUDED: frozenset[str] = frozenset(
 JS_API_DISPATCH: dict[str, Callable[..., Any]] = {
     "add_manual_bulb": BridgeHandlers.add_manual_bulb,
     "apply_custom_scene": BridgeHandlers.apply_custom_scene,
+    "assign_bulb_zones": BridgeHandlers.assign_bulb_zones,
     "cancel_sleep_timer": BridgeLifecycle.cancel_sleep_timer,
     "cancel_wakeup_ramp": BridgeHandlers.cancel_wakeup_ramp,
     "delete_custom_scene": BridgeHandlers.delete_custom_scene,

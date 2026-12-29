@@ -229,6 +229,10 @@ class LightControlServicePort(Protocol):
         """Select all registered bulbs assigned to a zone as targets."""
         ...
 
+    def assign_bulb_zones(self, ip: str, zone_ids: list[str]) -> list[Zone]:
+        """Assign a registered bulb to the exact set of room/zone IDs."""
+        ...
+
     def rename_custom_scene(self, scene_id: str, new_name: str) -> CustomScene:
         """Actualiza el nombre de una escena personalizada existente y la persiste."""
         ...

@@ -86,6 +86,7 @@ _JS_API_SURFACE = frozenset(
     {
         "add_manual_bulb",
         "apply_custom_scene",
+        "assign_bulb_zones",
         "cancel_sleep_timer",
         "cancel_wakeup_ramp",
         "delete_custom_scene",

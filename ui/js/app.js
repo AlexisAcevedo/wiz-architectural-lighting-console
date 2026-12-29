@@ -268,6 +268,7 @@ export function applyBackendEnvelope(envelope, statusText, retry, silent) {
     if (nextKey !== lastRendered.zonesKey) {
       lastRendered.zonesKey = nextKey;
       renderZonesStrip();
+      if (!bulbsChanged) renderFixtureList();
     }
   }
   if (hasScenes || hasFavScenes || bulbsChanged || langChanged) {

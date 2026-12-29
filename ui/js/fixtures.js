@@ -255,7 +255,41 @@ export function renderFixtureList() {
 
     actionsDiv.appendChild(powerBtn);
     bottomRow.append(statusSpan, actionsDiv);
-    card.append(topRow, bottomRow);
+
+    const roomsRow = document.createElement("div");
+    roomsRow.className = "fixture-card-rooms";
+    const badgesWrap = document.createElement("div");
+    badgesWrap.className = "fixture-room-badges";
+    const memberZones = (Array.isArray(appState.zones) ? appState.zones : []).filter(
+      (z) => Array.isArray(z.bulb_ips) && z.bulb_ips.includes(bulb.ip)
+    );
+    if (memberZones.length === 0) {
+      const emptyBadge = document.createElement("span");
+      emptyBadge.className = "fixture-room-badge is-empty";
+      emptyBadge.textContent = t("rooms.noneAssigned");
+      badgesWrap.appendChild(emptyBadge);
+    } else {
+      memberZones.forEach((zone) => {
+        const badge = document.createElement("span");
+        badge.className = "fixture-room-badge";
+        badge.textContent = zone.name;
+        badgesWrap.appendChild(badge);
+      });
+    }
+    const assignRoomsBtn = document.createElement("button");
+    assignRoomsBtn.type = "button";
+    assignRoomsBtn.className = "btn-assign-rooms";
+    assignRoomsBtn.setAttribute("data-focus-key", `fixture-rooms:${bulb.ip}`);
+    assignRoomsBtn.setAttribute("aria-label", t("rooms.assignAria", { name: bulb.name }));
+    assignRoomsBtn.textContent = t("rooms.assignBtn");
+    assignRoomsBtn.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      openBulbRoomsDialog(bulb);
+    });
+    roomsRow.append(badgesWrap, assignRoomsBtn);
+
+    card.append(topRow, roomsRow, bottomRow);
     return card;
   });
   container.replaceChildren(...cards);
@@ -280,16 +314,26 @@ export function renderZonesStrip() {
     const row = document.createElement("div");
     row.className = "zone-chip-row";
 
-    const zoneSorted = (zone.bulb_ips || []).filter((ip) => appState.bulbs.some((b) => b.ip === ip)).sort().join(",");
+    const matchedIps = (zone.bulb_ips || []).filter((ip) => appState.bulbs.some((b) => b.ip === ip));
+    const zoneSorted = matchedIps.slice().sort().join(",");
     const isActive = Boolean(zoneSorted) && zoneSorted === selectedSorted;
+    const isEmpty = matchedIps.length === 0;
+    if (isEmpty) row.classList.add("is-empty");
 
     const trigger = document.createElement("button");
     trigger.type = "button";
     trigger.className = "zone-chip-trigger";
     trigger.setAttribute("data-focus-key", `zone-select:${zone.id}`);
     trigger.setAttribute("aria-pressed", String(isActive));
-    trigger.textContent = `${zone.name} (${(zone.bulb_ips || []).length})`;
+    trigger.textContent = `${zone.name} (${matchedIps.length})`;
+    if (isEmpty) {
+      trigger.title = t("rooms.emptyChipHint");
+    }
     trigger.addEventListener("click", () => {
+      if (isEmpty) {
+        openZoneDialog(zone);
+        return;
+      }
       const api = getBackendApi();
       if (!api || typeof api.select_zone !== "function") return;
       invokeApi(() => api.select_zone(zone.id), () => t("status.zoneSelected", { name: zone.name }));
@@ -324,7 +368,7 @@ export function renderZonesStrip() {
   restoreFocusKey(listEl, focusKey);
 }
 
-export function openZoneDialog(existingZone = null) {
+export function openZoneDialog(existingZone = null, preselectIps = null) {
   const dialog = document.getElementById("zone-dialog");
   const titleEl = document.getElementById("zone-dialog-title");
   const idInput = document.getElementById("zone-id-input");
@@ -343,12 +387,21 @@ export function openZoneDialog(existingZone = null) {
     if (titleEl) titleEl.textContent = t("dialog.zoneAddTitle");
   }
 
-  const assignedSet = new Set(existingZone ? (existingZone.bulb_ips || []) : appState.selectedIps);
-  const rows = appState.bulbs.map((bulb) => {
+  let defaultIps = [];
+  if (existingZone) {
+    defaultIps = existingZone.bulb_ips || [];
+  } else if (Array.isArray(preselectIps)) {
+    defaultIps = preselectIps;
+  } else if (appState.bulbs.length <= 1) {
+    defaultIps = appState.bulbs.map((b) => b.ip);
+  }
+  const assignedSet = new Set(defaultIps);
+  const rows = appState.bulbs.map((bulb, idx) => {
     const label = document.createElement("label");
     label.className = "checkbox-control";
     const cb = document.createElement("input");
     cb.type = "checkbox";
+    cb.id = `zone-bulb-cb-${idx}`;
     cb.setAttribute("type", "checkbox");
     cb.name = "zone_bulb";
     cb.value = bulb.ip;
@@ -363,6 +416,44 @@ export function openZoneDialog(existingZone = null) {
   dialog.showModal();
   nameInput.focus();
   if (existingZone) nameInput.select();
+}
+
+export function openBulbRoomsDialog(bulb) {
+  const dialog = document.getElementById("bulb-rooms-dialog");
+  const ipInput = document.getElementById("bulb-rooms-ip-input");
+  const subtitleEl = document.getElementById("bulb-rooms-subtitle");
+  const roomsList = document.getElementById("bulb-rooms-list");
+  const errorEl = document.getElementById("bulb-rooms-error");
+  if (!dialog || !ipInput || !roomsList || !bulb) return;
+
+  ipInput.value = bulb.ip;
+  if (subtitleEl) subtitleEl.textContent = `${bulb.name} (${bulb.ip})`;
+  const zones = Array.isArray(appState.zones) ? appState.zones : [];
+  if (zones.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "zone-empty";
+    empty.textContent = t("dialog.bulbRoomsEmpty");
+    roomsList.replaceChildren(empty);
+  } else {
+    const rows = zones.map((zone, idx) => {
+      const label = document.createElement("label");
+      label.className = "checkbox-control";
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.id = `bulb-room-cb-${idx}`;
+      cb.setAttribute("type", "checkbox");
+      cb.name = "bulb_room";
+      cb.value = zone.id;
+      cb.checked = Array.isArray(zone.bulb_ips) && zone.bulb_ips.includes(bulb.ip);
+      const text = document.createElement("span");
+      text.textContent = zone.name;
+      label.append(cb, text);
+      return label;
+    });
+    roomsList.replaceChildren(...rows);
+  }
+  setFieldError(null, errorEl, "");
+  dialog.showModal();
 }
 
 export function syncAutoSyncPolling(enabled) {
@@ -631,6 +722,71 @@ export function bindFixtureEvents() {
         b.setAttribute("aria-pressed", "false");
       });
       invokeApi(() => getBackendApi().cancel_sleep_timer(), () => t("status.sleepCancelled"));
+    });
+  }
+
+  const zoneSelectAllBtn = document.getElementById("zone-bulbs-select-all");
+  if (zoneSelectAllBtn) {
+    zoneSelectAllBtn.addEventListener("click", () => {
+      const bulbsList = document.getElementById("zone-bulbs-list");
+      if (!bulbsList) return;
+      bulbsList.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+        cb.checked = true;
+      });
+    });
+  }
+
+  const zoneSelectNoneBtn = document.getElementById("zone-bulbs-select-none");
+  if (zoneSelectNoneBtn) {
+    zoneSelectNoneBtn.addEventListener("click", () => {
+      const bulbsList = document.getElementById("zone-bulbs-list");
+      if (!bulbsList) return;
+      bulbsList.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+        cb.checked = false;
+      });
+    });
+  }
+
+  const bulbRoomsForm = document.getElementById("bulb-rooms-form");
+  const bulbRoomsDialog = document.getElementById("bulb-rooms-dialog");
+  const bulbRoomsSubmitBtn = document.getElementById("bulb-rooms-submit-btn");
+  const bulbRoomsCreateBtn = document.getElementById("bulb-rooms-create-btn");
+  const bulbRoomsError = document.getElementById("bulb-rooms-error");
+  if (bulbRoomsCreateBtn && bulbRoomsDialog) {
+    bulbRoomsCreateBtn.addEventListener("click", () => {
+      const ipInput = document.getElementById("bulb-rooms-ip-input");
+      const targetIp = ipInput ? ipInput.value.trim() : "";
+      bulbRoomsDialog.close();
+      openZoneDialog(null, targetIp ? [targetIp] : null);
+    });
+  }
+  if (bulbRoomsForm && bulbRoomsDialog) {
+    bulbRoomsForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const ipInput = document.getElementById("bulb-rooms-ip-input");
+      const roomsList = document.getElementById("bulb-rooms-list");
+      const targetIp = ipInput ? ipInput.value.trim() : "";
+      if (!targetIp) return;
+      const checkedZoneIds = roomsList
+        ? Array.from(roomsList.querySelectorAll('input[type="checkbox"]'))
+            .filter((cb) => cb.checked)
+            .map((cb) => cb.value)
+        : [];
+      const api = getBackendApi();
+      if (!api || typeof api.assign_bulb_zones !== "function") return;
+      setFieldError(null, bulbRoomsError, "");
+      const targetBulb = appState.bulbs.find((b) => b.ip === targetIp);
+      const ok = await withButtonBusy(bulbRoomsSubmitBtn, () =>
+        invokeApi(
+          () => api.assign_bulb_zones(targetIp, checkedZoneIds),
+          () => t("status.bulbRoomsSaved", { name: targetBulb ? targetBulb.name : targetIp })
+        )
+      );
+      if (ok) {
+        bulbRoomsDialog.close();
+      } else {
+        setFieldError(null, bulbRoomsError, t("dialog.bulbRoomsSaveFailed"));
+      }
     });
   }
 

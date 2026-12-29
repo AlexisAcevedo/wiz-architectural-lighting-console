@@ -163,3 +163,36 @@ def test_zone_validation_errors_on_empty_ips() -> None:
     with pytest.raises(KeyError):
         service.delete_zone("missing")
     assert Bulb(ip="192.168.1.2").ip == "192.168.1.2"
+
+
+async def test_assign_bulb_zones_updates_membership_and_allows_empty_room(
+    tmp_path: Path,
+) -> None:
+    """assign_bulb_zones adds/removes bulb across rooms and preserves emptied rooms."""
+    async with (
+        FakeWizBulbServer(mac="aa2233445501") as srv_a,
+        FakeWizBulbServer(mac="aa2233445502") as srv_b,
+    ):
+        service = LightControlService(
+            controller=WizUdpController(probe_candidates=[srv_a.endpoint, srv_b.endpoint]),
+            bulb_repository=JsonBulbRepository(data_dir=tmp_path),
+            zone_repository=JsonZoneRepository(data_dir=tmp_path),
+        )
+        await service.discover_bulbs()
+        pc_room = service.create_or_update_zone("PC Room", [srv_a.endpoint])
+        living = service.create_or_update_zone("Living", [srv_b.endpoint])
+
+        # Move bulb A from PC Room to Living; PC Room becomes empty instead of vanishing.
+        service.assign_bulb_zones(srv_a.endpoint, [living.id])
+        assert service.get_zone(pc_room.id).bulb_ips == []
+        assert set(service.get_zone(living.id).bulb_ips) == {srv_a.endpoint, srv_b.endpoint}
+
+        # Put bulb A back into both rooms.
+        service.assign_bulb_zones(srv_a.endpoint, [pc_room.id, living.id])
+        assert service.get_zone(pc_room.id).bulb_ips == [srv_a.endpoint]
+        assert srv_a.endpoint in service.get_zone(living.id).bulb_ips
+
+        with pytest.raises(KeyError):
+            service.assign_bulb_zones("192.168.99.99", [pc_room.id])
+        with pytest.raises(KeyError):
+            service.assign_bulb_zones(srv_a.endpoint, ["missing-zone"])

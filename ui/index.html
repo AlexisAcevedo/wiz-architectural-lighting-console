@@ -1497,7 +1497,11 @@
         </div>
 
         <fieldset class="zone-bulbs-fieldset" id="zone-bulbs-fieldset">
-          <legend data-i18n="dialog.zoneBulbsLegend">Fixtures in Zone</legend>
+          <legend data-i18n="dialog.zoneBulbsLegend">Bulbs in Room</legend>
+          <div class="zone-bulbs-toolbar">
+            <button type="button" class="btn btn-ghost btn-compact" id="zone-bulbs-select-all" data-i18n="dialog.zoneSelectAll">All</button>
+            <button type="button" class="btn btn-ghost btn-compact" id="zone-bulbs-select-none" data-i18n="dialog.zoneSelectNone">None</button>
+          </div>
           <div class="zone-bulbs-list" id="zone-bulbs-list"></div>
         </fieldset>
 
@@ -1506,7 +1510,29 @@
 
       <footer class="dialog-footer">
         <button type="button" class="btn btn-ghost" data-close-dialog="zone-dialog" data-i18n="dialog.cancel">Cancel</button>
-        <button type="submit" class="btn btn-primary" id="zone-submit-btn" data-i18n="dialog.zoneSaveSubmit">Save Zone</button>
+        <button type="submit" class="btn btn-primary" id="zone-submit-btn" data-i18n="dialog.zoneSaveSubmit">Save Room</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- Modal Dialog: Assign a Bulb to Rooms (Light-dismiss enabled via closedby="any") -->
+  <dialog id="bulb-rooms-dialog" class="console-dialog" closedby="any" aria-labelledby="bulb-rooms-title">
+    <form id="bulb-rooms-form" method="dialog" class="dialog-surface">
+      <header class="dialog-header">
+        <h2 id="bulb-rooms-title" class="dialog-title" data-i18n="dialog.bulbRoomsTitle">Save Bulb to Rooms</h2>
+        <p class="dialog-subtitle" id="bulb-rooms-subtitle" data-i18n="dialog.bulbRoomsSubtitle">Choose which rooms include this bulb.</p>
+      </header>
+
+      <div class="dialog-body">
+        <input type="hidden" id="bulb-rooms-ip-input">
+        <div class="zone-bulbs-list" id="bulb-rooms-list"></div>
+        <button type="button" class="btn btn-secondary btn-compact" id="bulb-rooms-create-btn" data-i18n="dialog.bulbRoomsCreateBtn">+ New room with this bulb</button>
+        <p class="field-error" id="bulb-rooms-error" role="alert" hidden></p>
+      </div>
+
+      <footer class="dialog-footer">
+        <button type="button" class="btn btn-ghost" data-close-dialog="bulb-rooms-dialog" data-i18n="dialog.cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="bulb-rooms-submit-btn" data-i18n="dialog.bulbRoomsSaveBtn">Save Rooms</button>
       </footer>
     </form>
   </dialog>
