@@ -13,7 +13,7 @@ import {
   setEnvelopeHandler
 } from "../../ui/js/bridge-client.js";
 import { applyBackendEnvelope, resetUiSyncCache } from "../../ui/js/app.js";
-import { bindFixtureEvents, renderZonesStrip } from "../../ui/js/fixtures.js";
+import { bindFixtureEvents, renderFixtureList, renderZonesStrip } from "../../ui/js/fixtures.js";
 import { bindSceneEvents, openCustomSceneDialog, renderCustomScenesGrid } from "../../ui/js/scenes.js";
 
 function buildZonesDom() {
@@ -22,6 +22,9 @@ function buildZonesDom() {
       "status-banner": { tag: "div" },
       "toast-region": { tag: "div" },
       "zone-list": { tag: "div" },
+      "fixture-list": { tag: "div" },
+      "fixture-count-badge": { tag: "span" },
+      "select-all-fixtures": { tag: "input" },
       "open-add-zone-btn": { tag: "button" },
       "zone-dialog": { tag: "dialog" },
       "zone-form": { tag: "form" },
@@ -29,8 +32,18 @@ function buildZonesDom() {
       "zone-id-input": { tag: "input", type: "hidden" },
       "zone-name-input": { tag: "input", type: "text" },
       "zone-bulbs-list": { tag: "div" },
+      "zone-bulbs-select-all": { tag: "button" },
+      "zone-bulbs-select-none": { tag: "button" },
       "zone-dialog-error": { tag: "p" },
       "zone-submit-btn": { tag: "button" },
+      "bulb-rooms-dialog": { tag: "dialog" },
+      "bulb-rooms-form": { tag: "form" },
+      "bulb-rooms-ip-input": { tag: "input", type: "hidden" },
+      "bulb-rooms-subtitle": { tag: "p" },
+      "bulb-rooms-list": { tag: "div" },
+      "bulb-rooms-create-btn": { tag: "button" },
+      "bulb-rooms-submit-btn": { tag: "button" },
+      "bulb-rooms-error": { tag: "p" },
       "custom-scenes-grid": { tag: "div" },
       "custom-tab-label": { tag: "span" },
       "custom-scene-dialog": { tag: "dialog" },
@@ -156,5 +169,62 @@ describe("Zones UI and Multi-Bulb Custom Scenes (PR 2A.2)", () => {
     delButtons[1].click();
     await new Promise((r) => setTimeout(r, 0));
     assert.deepEqual(calls[3], ["delete_zone", "z1"]);
+  });
+
+  test("fixture cards render room badges + direct assign dialog and empty rooms open edit dialog", async () => {
+    const assignCalls = [];
+    const emptyZone = { id: "z-empty", name: "PC Room", bulb_ips: [], icon: "room" };
+    const livingZone = { id: "z-liv", name: "Living", bulb_ips: ["192.168.1.10"], icon: "room" };
+    appState.zones = [emptyZone, livingZone];
+
+    dom.window.pywebview = {
+      api: {
+        assign_bulb_zones: async (ip, zoneIds) => {
+          assignCalls.push([ip, zoneIds]);
+          return {
+            ok: true,
+            zones: [
+              { id: "z-empty", name: "PC Room", bulb_ips: [ip], icon: "room" },
+              livingZone
+            ],
+            error: null
+          };
+        }
+      }
+    };
+    await resolveBackendApi();
+    setEnvelopeHandler(applyBackendEnvelope);
+    bindFixtureEvents();
+
+    // New room dialog with >=2 bulbs starts unchecked; All/None quick toggles work.
+    dom.getById("open-add-zone-btn").click();
+    assert.equal(dom.getById("zone-bulbs-list").querySelectorAll("input").every((cb) => !cb.checked), true);
+    dom.getById("zone-bulbs-select-all").click();
+    assert.equal(dom.getById("zone-bulbs-list").querySelectorAll("input").every((cb) => cb.checked), true);
+    dom.getById("zone-bulbs-select-none").click();
+    assert.equal(dom.getById("zone-bulbs-list").querySelectorAll("input").every((cb) => !cb.checked), true);
+    dom.getById("zone-dialog").close();
+
+    // Empty room chip click opens edit dialog directly.
+    renderZonesStrip();
+    const emptyRow = dom.getById("zone-list").querySelectorAll(".zone-chip-row")[0];
+    assert.ok(emptyRow.className.includes("is-empty"));
+    emptyRow.querySelector(".zone-chip-trigger").click();
+    assert.equal(dom.getById("zone-dialog").open, true);
+    assert.equal(dom.getById("zone-id-input").value, "z-empty");
+    dom.getById("zone-dialog").close();
+
+    // Per-bulb room badges + assign dialog save.
+    renderFixtureList();
+    const cards = dom.getById("fixture-list").querySelectorAll(".fixture-card");
+    assert.equal(cards[0].querySelector(".fixture-room-badge").textContent, "Living");
+    assert.equal(cards[1].querySelector(".fixture-room-badge").textContent, "T(rooms.noneAssigned)");
+    cards[1].querySelector(".btn-assign-rooms").click();
+    assert.equal(dom.getById("bulb-rooms-dialog").open, true);
+    dom.getById("bulb-rooms-list").querySelectorAll("input")[0].checked = true;
+    dom.getById("bulb-rooms-form").dispatchEvent({ type: "submit" });
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(assignCalls, [["192.168.1.11", ["z-empty"]]]);
+    assert.equal(dom.getById("bulb-rooms-dialog").open, false);
   });
 });

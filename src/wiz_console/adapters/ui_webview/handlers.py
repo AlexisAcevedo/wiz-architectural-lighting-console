@@ -390,6 +390,18 @@ class BridgeHandlers:
             lambda: self._service.select_zone(zone_id=_req_str(zone_id, field="zone_id").strip())
         )
 
+    def assign_bulb_zones(self, ip: str, zone_ids: list[str]) -> dict[str, Any]:
+        """Assign a registered bulb to the exact set of zone/room IDs."""
+
+        def _apply() -> Any:
+            cleaned_ip = _req_str(ip, field="ip").strip()
+            if not isinstance(zone_ids, list):
+                raise ValueError("zone_ids must be a list of zone ID strings.")
+            cleaned_ids = [_req_str(zid, field="zone_id").strip() for zid in zone_ids]
+            return self._service.assign_bulb_zones(ip=cleaned_ip, zone_ids=cleaned_ids)
+
+        return self._call(_apply)
+
     def delete_custom_scene(self, scene_id: str) -> dict[str, Any]:
         """Elimina una escena personalizada guardada."""
         return self._call(

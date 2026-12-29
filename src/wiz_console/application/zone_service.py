@@ -75,3 +75,34 @@ class ZoneService:
             raise KeyError(f"Zone '{cleaned_id}' does not exist.")
         matched = [ip for ip in zone.bulb_ips if ip in self._ctx.bulbs]
         return self._ctx.select_targets(matched)
+
+    def assign_bulb_zones(self, ip: str, zone_ids: list[str]) -> list[Zone]:
+        """Assign a registered bulb to the exact set of zone IDs provided."""
+        cleaned_ip = ip.strip()
+        if cleaned_ip not in self._ctx.bulbs:
+            raise KeyError(f"Bulb '{cleaned_ip}' is not registered.")
+        if not isinstance(zone_ids, list):
+            raise ValueError("zone_ids must be a list of zone ID strings.")
+        target_ids: set[str] = set()
+        for raw_id in zone_ids:
+            zid = str(raw_id).strip()
+            if not zid:
+                continue
+            if zid not in self._ctx.zones:
+                raise KeyError(f"Zone '{zid}' does not exist.")
+            target_ids.add(zid)
+
+        changed = False
+        for zid, zone in self._ctx.zones.items():
+            has_bulb = cleaned_ip in zone.bulb_ips
+            should_have = zid in target_ids
+            if should_have and not has_bulb:
+                zone.bulb_ips = [*zone.bulb_ips, cleaned_ip]
+                changed = True
+            elif not should_have and has_bulb:
+                zone.bulb_ips = [entry for entry in zone.bulb_ips if entry != cleaned_ip]
+                changed = True
+
+        if changed:
+            self._ctx.persist_zones()
+        return self._ctx.list_zones()

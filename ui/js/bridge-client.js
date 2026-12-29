@@ -215,6 +215,9 @@ export function createBrowserMockApi() {
       const cleaned = String(ip || "").trim();
       mockBulbs = mockBulbs.filter((b) => b.ip !== cleaned);
       mockSelected = mockSelected.filter((item) => item !== cleaned);
+      mockZones = mockZones.map((z) => Object.assign({}, z, {
+        bulb_ips: (z.bulb_ips || []).filter((entry) => entry !== cleaned)
+      }));
       return buildMockEnvelope();
     },
     set_power: (isOn, brightness, ips) => {
@@ -334,6 +337,16 @@ export function createBrowserMockApi() {
     select_zone: (zoneId) => {
       const z = mockZones.find((entry) => entry.id === zoneId);
       if (z) mockSelected = z.bulb_ips.slice();
+      return buildMockEnvelope();
+    },
+    assign_bulb_zones: (ip, zoneIds) => {
+      const cleaned = String(ip || "").trim();
+      const targetSet = new Set(Array.isArray(zoneIds) ? zoneIds.map((id) => String(id).trim()) : []);
+      mockZones = mockZones.map((z) => {
+        const list = Array.isArray(z.bulb_ips) ? z.bulb_ips.filter((entry) => entry !== cleaned) : [];
+        if (targetSet.has(z.id)) list.push(cleaned);
+        return Object.assign({}, z, { bulb_ips: list });
+      });
       return buildMockEnvelope();
     },
     delete_custom_scene: (sceneId) => {
