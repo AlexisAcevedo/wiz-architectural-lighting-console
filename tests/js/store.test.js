@@ -312,6 +312,25 @@ describe("getPrimaryBulb()", () => {
   });
 });
 
+describe("getActiveZone()", () => {
+  test("matches the zone whose registered bulbs equal selectedIps", () => {
+    appState.bulbs = [
+      { ip: "10.0.0.1", name: "A" },
+      { ip: "10.0.0.2", name: "B" }
+    ];
+    appState.zones = [
+      { id: "z1", name: "PC Room", bulb_ips: ["10.0.0.1"] },
+      { id: "z2", name: "Living", bulb_ips: ["10.0.0.1", "10.0.0.2"] }
+    ];
+    appState.selectedIps = ["10.0.0.1"];
+    assert.equal(store.getActiveZone().id, "z1");
+    appState.selectedIps = ["10.0.0.2", "10.0.0.1"];
+    assert.equal(store.getActiveZone().id, "z2");
+    appState.selectedIps = ["10.0.0.2"];
+    assert.equal(store.getActiveZone(), null);
+  });
+});
+
 /* --------------------------------------------------------------- scene catalog */
 
 describe("loadSceneCatalog()", () => {

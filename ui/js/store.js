@@ -264,6 +264,23 @@ export function getPrimaryBulb() {
   return appState.bulbs[0] || null;
 }
 
+/* Returns the room/zone whose registered bulbs exactly match the current selection */
+export function getActiveZone() {
+  const registeredIps = new Set(appState.bulbs.map((b) => b.ip));
+  const selected = appState.selectedIps.filter((ip) => registeredIps.has(ip));
+  if (selected.length === 0) return null;
+  const selectedSorted = selected.slice().sort().join(",");
+  const zones = Array.isArray(appState.zones) ? appState.zones : [];
+  for (const zone of zones) {
+    const members = (zone.bulb_ips || []).filter((ip) => registeredIps.has(ip));
+    if (members.length === 0) continue;
+    if (members.slice().sort().join(",") === selectedSorted) {
+      return zone;
+    }
+  }
+  return null;
+}
+
 /* Utilidades de conversion cromatica */
 export function clampInt(val, min, max) {
   const n = Math.round(Number(val));
